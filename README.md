@@ -15,8 +15,16 @@ bun run start
 # → ビルド完了後、ブラウザが自動で http://localhost:3001 を開きます
 ```
 
-> **初回のみ** Google Cloud Console で OAuth クライアントを作成し、`.env.local` に設定が必要です。
-> 詳細は[セットアップ](#セットアップ)を参照してください。
+`server/.env.local` を配置せず、[dsx](https://github.com/scottlz0310/dsx)（Bitwarden CLI 連携）経由で環境変数を注入して起動する場合は `start:env` を使用します。
+
+```bash
+bun install
+bun run start:env
+# → server/.env.local が無い場合、自動的に dsx env run -- bun run start へフォールバックします
+```
+
+> **初回のみ** Google Cloud Console で OAuth クライアントを作成し、`.env.local` または Bitwarden（`dsx` 管理）に設定が必要です。
+> 詳細は [セットアップ](#セットアップ) を参照してください。
 
 ## スクリーンショット
 
