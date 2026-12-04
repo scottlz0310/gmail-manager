@@ -9,7 +9,7 @@
     "dev": "concurrently \"bun run --cwd server dev\" \"bun run --cwd client dev\"",
     "build": "bun run --cwd client build",
     "start": "bun run build && bun run --cwd server start:prod",
-    "start:env": "bun -e \"import { existsSync } from 'node:fs'; import { spawnSync } from 'node:child_process'; const ready = Boolean(process.env.GOOGLE_CLIENT_ID) || existsSync('server/.env.local'); const cmd = ready ? ['bun', 'run', 'start'] : ['dsx', 'env', 'run', '--', 'bun', 'run', 'start']; const r = spawnSync(cmd[0], cmd.slice(1), { stdio: 'inherit', shell: process.platform === 'win32' }); process.exit(r.status ?? 1);\"",
+    "start:env": "bun -e \"import { existsSync } from 'node:fs'; import { spawnSync } from 'node:child_process'; const ready = Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) || existsSync('server/.env.local'); const cmd = ready ? ['bun', 'run', 'start'] : ['dsx', 'env', 'run', '--', 'bun', 'run', 'start']; const r = spawnSync(cmd[0], cmd.slice(1), { stdio: 'inherit', shell: process.platform === 'win32' }); process.exit(r.status ?? 1);\"",
     "test": "bun run --cwd server test",
     "typecheck": "tsc -p server/tsconfig.json --noEmit && tsc -p client/tsconfig.json --noEmit",
     "lint": "biome check .",
