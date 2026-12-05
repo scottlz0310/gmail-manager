@@ -1,9 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { inArray } from "drizzle-orm";
-import { db } from "../db";
+import { openDatabase } from "../db";
 import { messages } from "../db/schema";
-import { dbDeleteResultRecorder } from "./deleteResults";
+import { createDbDeleteResultRecorder } from "./deleteResults";
+
+const db = openDatabase(":memory:");
+const dbDeleteResultRecorder = createDbDeleteResultRecorder(db);
 
 const rowsOf = (ids: string[]) =>
   db

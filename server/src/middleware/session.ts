@@ -1,14 +1,17 @@
 import { eq } from "drizzle-orm";
 import { deleteCookie, getCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
-import { db } from "../db";
+import type { AppDatabase } from "../db";
 import { sessions } from "../db/schema";
 import { defaultTokenRefresher, type TokenRefresher } from "../services/googleAuth";
 
 // API 呼び出し中の期限切れを防ぐため、有効期限の 5 分前（300 秒）からリフレッシュを試みる
 export const REFRESH_MARGIN_SECONDS = 300;
 
-export function createSessionMiddleware(tokenRefresher: TokenRefresher = defaultTokenRefresher) {
+export function createSessionMiddleware(
+  db: AppDatabase,
+  tokenRefresher: TokenRefresher = defaultTokenRefresher
+) {
   return createMiddleware(async (c, next) => {
     const sessionId = getCookie(c, "session_id");
     if (sessionId) {
@@ -68,8 +71,6 @@ export function createSessionMiddleware(tokenRefresher: TokenRefresher = default
     await next();
   });
 }
-
-export const sessionMiddleware = createSessionMiddleware();
 
 export const requireAuth = createMiddleware(async (c, next) => {
   const session = c.get("session");

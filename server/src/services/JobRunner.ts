@@ -1,4 +1,4 @@
-import { type DeleteResultRecorder, dbDeleteResultRecorder } from "./deleteResults";
+import type { DeleteResultRecorder } from "./deleteResults";
 import type { GmailService } from "./GmailService";
 
 const CHUNK_SIZE = 500;
@@ -76,7 +76,7 @@ export async function startJob(
   jobId: string,
   gmail: MailDeleter,
   ids: string[],
-  recorder: DeleteResultRecorder = dbDeleteResultRecorder
+  recorder: DeleteResultRecorder
 ): Promise<void> {
   const job: Job = {
     id: jobId,

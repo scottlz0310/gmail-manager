@@ -1,4 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import { openDatabase } from "../db";
+import { createDbDeleteResultRecorder } from "../services/deleteResults";
 import type { JobEvent, MailDeleter } from "../services/JobRunner";
 import { anonymousApp, authedApp, postJson, TEST_ACCESS_TOKEN } from "../test/routeApp";
 import { createJobsRoutes, toSseMessage } from "./jobs";
@@ -10,15 +12,18 @@ let openGate = () => {};
 const gate = new Promise<void>((resolve) => {
   openGate = resolve;
 });
-const routes = createJobsRoutes((accessToken): MailDeleter => {
-  tokens.push(accessToken);
-  return {
-    async batchDelete(ids) {
-      if (ids.includes("held")) await gate;
-      deleteCalls.push(ids);
-    },
-  };
-});
+const routes = createJobsRoutes(
+  (accessToken): MailDeleter => {
+    tokens.push(accessToken);
+    return {
+      async batchDelete(ids) {
+        if (ids.includes("held")) await gate;
+        deleteCalls.push(ids);
+      },
+    };
+  },
+  createDbDeleteResultRecorder(openDatabase(":memory:"))
+);
 const app = authedApp("/api/jobs", routes);
 const anonymous = anonymousApp("/api/jobs", routes);
 

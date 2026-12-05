@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import { db } from "../db";
+import type { AppDatabase } from "../db";
 import { sessions } from "../db/schema";
 import type { AuthClient } from "../services/googleAuth";
 import type { HonoVariables } from "../types";
@@ -23,7 +23,7 @@ export function authSettingsFromEnv(env: Record<string, string | undefined>): Au
   };
 }
 
-export function createAuthRoutes(authClient: AuthClient, settings: AuthSettings) {
+export function createAuthRoutes(authClient: AuthClient, settings: AuthSettings, db: AppDatabase) {
   const app = new Hono<{ Variables: HonoVariables }>();
 
   // GET /api/auth/google → state を生成して Google 同意画面へリダイレクト

@@ -217,8 +217,8 @@ bun run coverage:gate
 bun run prepare
 ```
 
-server のテストは、`bun test` が設定する `NODE_ENV=test` によってメモリ上の DB を使います（server/ とルートのどちらから実行しても同じ）。
-`data/gmail-manager.db` のログインセッションには触れません。DB の場所は環境変数 `GMAIL_MANAGER_DB_PATH` で変更できます。
+DB はサーバーの起動時（`server/src/index.ts`）に開きます。場所は環境変数 `GMAIL_MANAGER_DB_PATH` で変更できます（既定は `data/gmail-manager.db`）。
+server のテストは各テストが自前のメモリ上の DB を使うため、環境変数の設定や実行場所（server/ かルートか）に関わらず、`data/gmail-manager.db` のログインセッションには触れません。
 
 カバレッジは Codecov で server・client・scripts の 3 フラグに分けて集計し、project・patch とも 80% を基準にします（`codecov.yml`）。
 Codecov の無料プランは project のステータスを出さないため、project の基準は CI の `coverage:gate` が同じ値で検査します。

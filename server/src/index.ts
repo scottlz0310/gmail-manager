@@ -3,14 +3,17 @@ import { Hono } from "hono";
 import { serveStatic } from "hono/bun";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
-import { sessionMiddleware } from "./middleware/session";
+import { DEFAULT_DB_PATH, openDatabase } from "./db";
+import { createSessionMiddleware } from "./middleware/session";
 import { authSettingsFromEnv, createAuthRoutes } from "./routes/auth";
 import { createJobsRoutes } from "./routes/jobs";
 import { createMailsRoutes } from "./routes/mails";
+import { createDbDeleteResultRecorder } from "./services/deleteResults";
 import { createGmailService } from "./services/GmailService";
 import { createGoogleAuthClient } from "./services/googleAuth";
 
 const app = new Hono();
+const db = openDatabase(process.env.GMAIL_MANAGER_DB_PATH ?? DEFAULT_DB_PATH);
 
 const PORT = Number(process.env.PORT ?? 3001);
 const isProd = process.env.NODE_ENV === "production";
@@ -34,14 +37,14 @@ app.use("*", logger());
 app.use("*", cors({ origin: CLIENT_ORIGIN, credentials: true }));
 
 // session middleware は API ルートのみに適用（静的アセットへの不要な DB ルックアップを回避）
-app.use("/api/*", sessionMiddleware);
+app.use("/api/*", createSessionMiddleware(db));
 
 app.route(
   "/api/auth",
-  createAuthRoutes(createGoogleAuthClient(), authSettingsFromEnv(process.env))
+  createAuthRoutes(createGoogleAuthClient(), authSettingsFromEnv(process.env), db)
 );
 app.route("/api/mails", createMailsRoutes(createGmailService));
-app.route("/api/jobs", createJobsRoutes(createGmailService));
+app.route("/api/jobs", createJobsRoutes(createGmailService, createDbDeleteResultRecorder(db)));
 
 app.get("/health", (c) => c.json({ ok: true }));
 

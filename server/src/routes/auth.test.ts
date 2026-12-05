@@ -1,11 +1,13 @@
 import { describe, expect, it, mock } from "bun:test";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { db } from "../db";
+import { openDatabase } from "../db";
 import { sessions } from "../db/schema";
-import { sessionMiddleware } from "../middleware/session";
+import { createSessionMiddleware } from "../middleware/session";
 import type { AuthClient, LoginResult } from "../services/googleAuth";
 import { authSettingsFromEnv, createAuthRoutes } from "./auth";
+
+const db = openDatabase(":memory:");
 
 const login: LoginResult = {
   accessToken: "access",
@@ -20,13 +22,17 @@ function buildApp(exchangeCode: AuthClient["exchangeCode"] = async () => login) 
     exchangeCode: mock(exchangeCode),
   };
   const app = new Hono();
-  app.use("*", sessionMiddleware);
+  app.use("*", createSessionMiddleware(db));
   app.route(
     "/api/auth",
-    createAuthRoutes(authClient, {
-      redirectOrigin: "http://localhost:5173",
-      secureCookie: false,
-    })
+    createAuthRoutes(
+      authClient,
+      {
+        redirectOrigin: "http://localhost:5173",
+        secureCookie: false,
+      },
+      db
+    )
   );
   return { app, authClient };
 }

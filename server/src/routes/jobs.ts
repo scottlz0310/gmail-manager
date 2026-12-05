@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { requireAuth } from "../middleware/session";
+import type { DeleteResultRecorder } from "../services/deleteResults";
 import {
   getJob,
   type JobEvent,
@@ -37,7 +38,10 @@ export function toSseMessage(event: JobEvent): { event: string; data: string; la
   }
 }
 
-export function createJobsRoutes(createGmail: (accessToken: string) => MailDeleter) {
+export function createJobsRoutes(
+  createGmail: (accessToken: string) => MailDeleter,
+  recorder: DeleteResultRecorder
+) {
   const app = new Hono<{ Variables: HonoVariables }>();
 
   app.use("*", requireAuth);
@@ -48,7 +52,7 @@ export function createJobsRoutes(createGmail: (accessToken: string) => MailDelet
     if (!parsed.ok) return c.json({ error: parsed.error }, 400);
 
     const jobId = randomUUID();
-    await startJob(jobId, createGmail(c.get("session").accessToken), parsed.ids);
+    await startJob(jobId, createGmail(c.get("session").accessToken), parsed.ids, recorder);
 
     return c.json({ jobId });
   });
