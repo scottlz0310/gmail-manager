@@ -3,15 +3,16 @@ import { Hono } from "hono";
 import type { HonoVariables } from "../types";
 import jobsRoutes from "./jobs";
 
+const deleteCalls: string[][] = [];
+
 // ─── GmailService のみモック ───────────────────────────────────────────────────
 // JobRunner をモックするとモジュールキャッシュを通じて
 // services/JobRunner.test.ts に影響するため、GmailService だけをモックする
 mock.module("../services/GmailService", () => ({
   GmailService: class MockGmailService {
-    async list(_query: unknown) {
-      return [] as string[]; // 空リストで即座に完了させる
+    async batchDelete(ids: string[]) {
+      deleteCalls.push(ids);
     }
-    async batchDelete(_ids: string[]) {}
   },
 }));
 
@@ -42,7 +43,7 @@ describe("POST /api/jobs", () => {
     const res = await authApp.request("/api/jobs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ query: { category: "promotions" } }),
+      body: JSON.stringify({ ids: ["id1", "id2"] }),
     });
     expect(res.status).toBe(200);
     const body = (await res.json()) as { jobId: string };
@@ -52,11 +53,28 @@ describe("POST /api/jobs", () => {
     );
   });
 
+  it.each([
+    ["ids がない（旧形式の query）", { query: { category: "promotions" } }],
+    ["query と ids の混在", { ids: ["rejected1"], query: { category: "promotions" } }],
+    ["ids が空", { ids: [] }],
+    ["不正な ID を含む", { ids: ["rejected1", "id 2"] }],
+  ])("%s → 400 を返しジョブを開始しない", async (_label, body) => {
+    const res = await authApp.request("/api/jobs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { jobId?: string }).jobId).toBeUndefined();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(deleteCalls.flat()).not.toContain("rejected1");
+  });
+
   it("未認証 → 401 を返す", async () => {
     const res = await unauthApp.request("/api/jobs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ query: {} }),
+      body: JSON.stringify({ ids: ["id1"] }),
     });
     expect(res.status).toBe(401);
   });
@@ -70,7 +88,7 @@ describe("GET /api/jobs/:id", () => {
     const postRes = await authApp.request("/api/jobs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ query: {} }),
+      body: JSON.stringify({ ids: ["id1"] }),
     });
     expect(postRes.status).toBe(200);
     const { jobId } = (await postRes.json()) as { jobId: string };

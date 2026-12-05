@@ -6,17 +6,16 @@ import type { JobEvent } from "./JobRunner";
 // var で宣言することで Bun のホイスティング後もファクトリ内代入が可能。
 // ファクトリはモジュールインポート時に遅延実行されるため、
 // インスタンスメソッドからの参照は問題なく動作する。
-var gmailConfig: { shouldThrow: boolean; listResult: string[] };
+var gmailConfig: { shouldThrow: boolean; deleted: string[][] };
 
 mock.module("./GmailService", () => {
-  gmailConfig = { shouldThrow: false, listResult: ["msg-1", "msg-2"] };
+  gmailConfig = { shouldThrow: false, deleted: [] };
   return {
     GmailService: class MockGmailService {
-      async list(_query: unknown): Promise<string[]> {
+      async batchDelete(ids: string[]): Promise<void> {
         if (gmailConfig.shouldThrow) throw new Error("Gmail API error");
-        return gmailConfig.listResult;
+        gmailConfig.deleted.push(ids);
       }
-      async batchDelete(_ids: string[]): Promise<void> {}
     },
   };
 });
@@ -74,19 +73,19 @@ function waitForJobEvent(jobId: string): Promise<JobEvent> {
 describe("startJob", () => {
   afterEach(() => {
     gmailConfig.shouldThrow = false;
-    gmailConfig.listResult = ["msg-1", "msg-2"];
+    gmailConfig.deleted = [];
   });
 
   it("ジョブがレジストリに登録される", async () => {
     const jobId = randomUUID();
-    await startJob(jobId, "test-token", {});
-    expect(getJob(jobId)).toBeDefined();
+    await startJob(jobId, "test-token", ["msg1"]);
+    expect(getJob(jobId)?.total).toBe(1);
     await waitForJobEvent(jobId);
   });
 
-  it("正常完了: pending → running → done に遷移し done イベントが発火する", async () => {
+  it("正常完了: 渡した ID だけを削除し done イベントが発火する", async () => {
     const jobId = randomUUID();
-    await startJob(jobId, "test-token", { category: "promotions" });
+    await startJob(jobId, "test-token", ["msg1", "msg2"]);
 
     const event = await waitForJobEvent(jobId);
     expect(event.type).toBe("done");
@@ -96,27 +95,27 @@ describe("startJob", () => {
     expect(job?.total).toBe(2);
     expect(job?.done).toBe(2);
     expect(job?.failed).toBe(0);
+    expect(gmailConfig.deleted).toEqual([["msg1", "msg2"]]);
   });
 
-  it("gmail.list エラー → failed 状態に遷移し error イベントが発火する", async () => {
+  it("batchDelete エラー → チャンクを失敗として数えて done になる", async () => {
     gmailConfig.shouldThrow = true;
 
     const jobId = randomUUID();
-    await startJob(jobId, "test-token", {});
+    await startJob(jobId, "test-token", ["msg1", "msg2"]);
 
     const event = await waitForJobEvent(jobId);
-    expect(event.type).toBe("error");
-    if (event.type === "error") {
-      expect(event.message).toBe("Gmail API error");
-    }
+    expect(event.type).toBe("done");
 
     const job = getJob(jobId);
-    expect(job?.status).toBe("failed");
+    expect(job?.status).toBe("done");
+    expect(job?.done).toBe(0);
+    expect(job?.failed).toBe(2);
   });
 
   it("既完了ジョブへの subscribeJob は即時 done イベントを発火する", async () => {
     const jobId = randomUUID();
-    await startJob(jobId, "test-token", {});
+    await startJob(jobId, "test-token", ["msg1"]);
     await waitForJobEvent(jobId);
 
     // 既に done 状態のジョブへの subscribe → Promise.resolve で即時通知される
