@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { google } from "googleapis";
-import { defaultTokenRefresher, getOAuth2Client } from "./googleAuth";
+import { createGoogleAuthClient, defaultTokenRefresher, getOAuth2Client } from "./googleAuth";
 
 describe("googleAuth", () => {
   let activeSpy: ReturnType<typeof spyOn> | null = null;
@@ -96,6 +96,66 @@ describe("googleAuth", () => {
       await expect(defaultTokenRefresher("mock-input-refresh-token")).rejects.toThrow(
         "invalid_grant: Bad Request"
       );
+    });
+  });
+
+  describe("createGoogleAuthClient", () => {
+    type OAuth2 = NonNullable<Parameters<typeof createGoogleAuthClient>[0]>;
+
+    function fakeOAuth2(tokens: Record<string, unknown>, email?: string) {
+      const verifyIdToken = mock(async () => ({
+        getPayload: () => (email ? { email } : undefined),
+      }));
+      const oauth2 = {
+        generateAuthUrl: mock((options: Record<string, unknown>) => `url:${options.state}`),
+        getToken: mock(async () => ({ tokens })),
+        verifyIdToken,
+      } as unknown as OAuth2;
+      return { oauth2, verifyIdToken };
+    }
+
+    it("authorizationUrl は offline・consent・Gmail スコープと state で同意画面 URL を作る", () => {
+      const { oauth2 } = fakeOAuth2({});
+      expect(createGoogleAuthClient(oauth2, "cid").authorizationUrl("st")).toBe("url:st");
+      expect(oauth2.generateAuthUrl).toHaveBeenCalledWith({
+        access_type: "offline",
+        prompt: "consent",
+        scope: ["https://mail.google.com/", "email"],
+        state: "st",
+      });
+    });
+
+    it("exchangeCode は id_token を検証し、期限を秒にしてログイン結果を返す", async () => {
+      const { oauth2, verifyIdToken } = fakeOAuth2(
+        { access_token: "at", refresh_token: "rt", id_token: "idt", expiry_date: 1700000000999 },
+        "user@example.com"
+      );
+      expect(await createGoogleAuthClient(oauth2, "cid").exchangeCode("code")).toEqual({
+        accessToken: "at",
+        refreshToken: "rt",
+        expiresAt: 1700000000,
+        email: "user@example.com",
+      });
+      expect(verifyIdToken).toHaveBeenCalledWith({ idToken: "idt", audience: "cid" });
+    });
+
+    it("refresh_token・期限・email が無ければ null にする", async () => {
+      const { oauth2 } = fakeOAuth2({ access_token: "at", id_token: "idt" });
+      expect(await createGoogleAuthClient(oauth2, "cid").exchangeCode("code")).toEqual({
+        accessToken: "at",
+        refreshToken: null,
+        expiresAt: null,
+        email: null,
+      });
+    });
+
+    it.each([
+      ["access_token がない", { id_token: "idt" }],
+      ["id_token がない", { access_token: "at" }],
+    ])("%s → null を返し id_token を検証しない", async (_label, tokens) => {
+      const { oauth2, verifyIdToken } = fakeOAuth2(tokens);
+      expect(await createGoogleAuthClient(oauth2, "cid").exchangeCode("code")).toBeNull();
+      expect(verifyIdToken).not.toHaveBeenCalled();
     });
   });
 });

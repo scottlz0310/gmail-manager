@@ -201,9 +201,28 @@ bun run lint
 # Lint + 自動修正
 bun run lint:fix
 
+# テスト（server・client）と .github/scripts のテスト
+bun run test
+bun run test:scripts
+
+# カバレッジ（lcov を各 coverage/ に出力。CI はフラグ別に Codecov へ送る）
+bun run --cwd server test:coverage
+bun run --cwd client test:coverage
+bun run test:scripts:coverage
+
+# 3 つの lcov の合計が codecov.yml の project 基準以上か検査（CI と同じ）
+bun run coverage:gate
+
 # Git hooks のインストール（初回のみ）
 bun run prepare
 ```
+
+DB はサーバーの起動時（`server/src/index.ts`）に開きます。場所は環境変数 `GMAIL_MANAGER_DB_PATH` で変更できます（既定は `data/gmail-manager.db`）。
+server のテストは各テストが自前のメモリ上の DB を使うため、環境変数の設定や実行場所（server/ かルートか）に関わらず、`data/gmail-manager.db` のログインセッションには触れません。
+
+カバレッジは Codecov で server・client・scripts の 3 フラグに分けて集計し、project・patch とも 80% を基準にします（`codecov.yml`）。
+Codecov の無料プランは project のステータスを出さないため、project の基準は CI の `coverage:gate` が同じ値で検査します。
+partial（分岐の一部だけ通った行）は Codecov と同じく未カバーとして数えます。
 
 ## プロジェクト構成
 
@@ -211,14 +230,15 @@ bun run prepare
 gmail-manager/
   server/               # Hono バックエンド
     src/
-      routes/           # auth.ts, mails.ts, jobs.ts
-      services/         # GmailService.ts, JobRunner.ts, googleAuth.ts
+      routes/           # auth.ts, mails.ts, jobs.ts（依存を受け取るファクトリ。index.ts で組み立てる）
+      services/         # GmailService.ts, JobRunner.ts, deleteResults.ts, googleAuth.ts
       db/               # schema.ts, index.ts
       middleware/       # session.ts
     index.ts
   client/               # Vite + React フロントエンド
     src/
-      components/       # LoginPage, Dashboard, SearchForm, DeleteProgress
+      api/              # authApi.ts, mailApi.ts（サーバー API の呼び出し）
+      components/       # LoginPage, Dashboard, SearchForm, SearchResults, DeleteProgress など
       App.tsx
   data/                 # SQLite DB（gitignore）
   .env.local.example

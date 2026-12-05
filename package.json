@@ -13,7 +13,10 @@
     "test": "bun run --cwd server test && bun run --cwd client test",
     "typecheck": "tsc -p server/tsconfig.json --noEmit && tsc -p client/tsconfig.json --noEmit",
     "lint": "biome check .",
-    "check:ci": "bun run lint && bun run typecheck && bun run test && bun test ./.github/scripts/oauth-reminder.test.ts",
+    "test:scripts": "bun test ./.github/scripts",
+    "test:scripts:coverage": "bun run test:scripts --coverage --coverage-reporter=lcov --coverage-dir=coverage/scripts",
+    "coverage:gate": "bun .github/scripts/coverage-gate.ts codecov.yml server/coverage/lcov.info client/coverage/lcov.info coverage/scripts/lcov.info",
+    "check:ci": "bun run lint && bun run typecheck && bun run test && bun run test:scripts",
     "lint:fix": "biome check --write .",
     "format": "biome format --write .",
     "prepare": "lefthook install"

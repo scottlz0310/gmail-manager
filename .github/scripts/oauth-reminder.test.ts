@@ -1,5 +1,5 @@
-import { describe, expect, it } from "bun:test";
-import { type Request, remind } from "./oauth-reminder";
+import { describe, expect, it, mock } from "bun:test";
+import { createGitHubRequest, main, type Request, remind } from "./oauth-reminder";
 
 const issueMarker = "<!-- gmail-manager-oauth-reminder -->";
 const options = {
@@ -69,5 +69,87 @@ describe("OAuth 利用確認リマインダー", () => {
       return read(path);
     };
     await expect(remind({ ...options, request })).rejects.toThrow("GitHub API HTTP 403");
+  });
+});
+
+describe("createGitHubRequest", () => {
+  const stubFetch = (response: Response) =>
+    mock(async (_url: string | URL | Request, _init?: RequestInit) => response);
+
+  it.each([
+    ["本文なしは GET", undefined, "GET"],
+    ["本文ありは JSON で POST", { body: "通知" }, "POST"],
+  ])("%s", async (_label, body, method) => {
+    const fetchFn = stubFetch(new Response(JSON.stringify({ number: 1 })));
+    const request = createGitHubRequest("token", fetchFn as unknown as typeof fetch);
+
+    expect(await request("/repos/o/r/issues", body)).toEqual({ number: 1 });
+    const [url, init] = fetchFn.mock.calls[0];
+    expect(url).toBe("https://api.github.com/repos/o/r/issues");
+    expect(init).toMatchObject({
+      method,
+      headers: { Authorization: "Bearer token", "X-GitHub-Api-Version": "2022-11-28" },
+    });
+    expect(init?.body).toBe(body ? JSON.stringify(body) : undefined);
+  });
+
+  it("HTTP エラーはパスとステータスを付けて例外にする", async () => {
+    const fetchFn = stubFetch(new Response("{}", { status: 403 }));
+    const request = createGitHubRequest("token", fetchFn as unknown as typeof fetch);
+    await expect(request("/repos/o/r/issues")).rejects.toThrow(
+      "OAuth リマインダーの GitHub API 呼び出し失敗: /repos/o/r/issues HTTP 403"
+    );
+  });
+});
+
+describe("main", () => {
+  const env = {
+    GITHUB_REPOSITORY: "o/r",
+    GH_TOKEN: "token",
+    GITHUB_SERVER_URL: "https://github.com",
+    GITHUB_RUN_ID: "9",
+  };
+  // Issue 一覧が空 → 運用 Issue を作成、の 2 回の呼び出しに応答する
+  const fetchFn = () => {
+    const responses = [[], { number: 7 }];
+    return mock(
+      async (_url: string | URL | Request, _init?: RequestInit) =>
+        new Response(JSON.stringify(responses.shift()))
+    );
+  };
+
+  it.each([
+    ["ステップサマリーなし", {}, []],
+    [
+      "ステップサマリーあり",
+      { GITHUB_STEP_SUMMARY: "summary.md" },
+      [["summary.md", "運用 Issue #7 を作成しました（2026-10）。\n"]],
+    ],
+  ])("%s: 結果をログに出し、指定があればサマリーに追記する", async (_label, extra, summaries) => {
+    const fetchMock = fetchFn();
+    const log = mock((_message: string) => {});
+    const appendSummary = mock(async (_path: string, _text: string) => {});
+
+    await main(
+      { ...env, ...extra, OAUTH_WARNING_DEADLINE: "2026-12-01" },
+      { fetchFn: fetchMock as unknown as typeof fetch, now: options.now, log, appendSummary }
+    );
+
+    expect(log).toHaveBeenCalledWith("運用 Issue #7 を作成しました（2026-10）。");
+    expect(appendSummary.mock.calls).toEqual(summaries);
+    const created = JSON.parse(String(fetchMock.mock.calls[1][1]?.body)) as { body: string };
+    expect(created.body).toContain("Google の警告期限：2026-12-01");
+    expect(created.body).toContain("実行履歴：https://github.com/o/r/actions/runs/9");
+  });
+
+  it.each([
+    ["GITHUB_REPOSITORY", { GH_TOKEN: "token" }],
+    ["GH_TOKEN", { GITHUB_REPOSITORY: "o/r" }],
+  ])("%s がなければ API を呼ばずに失敗する", async (_label, partial) => {
+    const fetchMock = fetchFn();
+    await expect(
+      main(partial, { fetchFn: fetchMock as unknown as typeof fetch, log: () => {} })
+    ).rejects.toThrow("GITHUB_REPOSITORY と GH_TOKEN が必要です。");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

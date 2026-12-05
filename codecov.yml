@@ -1,0 +1,33 @@
+# CI は server・client・scripts の 3 件を別フラグで送る。全件そろう前の途中結果で判定しない
+codecov:
+  notify:
+    after_n_builds: 3
+
+coverage:
+  status:
+    project:
+      default:
+        target: 80%
+    patch:
+      default:
+        target: 80%
+
+# 毎コミット全フラグを送るため carryforward は使わない
+flag_management:
+  default_rules:
+    carryforward: false
+  individual_flags:
+    - name: server
+      paths:
+        - server/src/
+        - shared/
+    - name: client
+      paths:
+        - client/src/
+    - name: scripts
+      paths:
+        - .github/scripts/
+
+comment:
+  layout: "condensed_header, diff, flags, files"
+  after_n_builds: 3

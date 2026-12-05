@@ -1,57 +1,39 @@
-import { describe, expect, it, mock } from "bun:test";
-import { Hono } from "hono";
-import type { HonoVariables } from "../types";
-import mailsRoutes from "./mails";
+import { describe, expect, it } from "bun:test";
+import { anonymousApp, authedApp, postJson, TEST_ACCESS_TOKEN } from "../test/routeApp";
+import { createMailsRoutes, type MailReader } from "./mails";
 
 const receivedSignals: (AbortSignal | undefined)[] = [];
+const tokens: string[] = [];
 
-// ─── GmailService モック ───────────────────────────────────────────────────────
-mock.module("../services/GmailService", () => ({
-  GmailService: class MockGmailService {
-    async list(_query: unknown) {
-      return ["id1", "id2", "id3"];
-    }
-    async getMetadata(ids: string[], signal?: AbortSignal) {
-      receivedSignals.push(signal);
-      signal?.throwIfAborted();
-      if (ids.includes("broken")) throw new Error("Gmail API error");
-      return {
-        mails: ids
-          .filter((id) => id !== "gone")
-          .map((id) => ({
-            id,
-            from: "a@example.com",
-            subject: `subject-${id}`,
-            receivedAt: "2026-11-01T00:00:00.000Z",
-            snippet: "",
-          })),
-        notFound: ids.filter((id) => id === "gone"),
-      };
-    }
+const reader: MailReader = {
+  async list() {
+    return ["id1", "id2", "id3"];
   },
-}));
+  async getMetadata(ids, signal) {
+    receivedSignals.push(signal);
+    signal?.throwIfAborted();
+    if (ids.includes("broken")) throw new Error("Gmail API error");
+    return {
+      mails: ids
+        .filter((id) => id !== "gone")
+        .map((id) => ({
+          id,
+          from: "a@example.com",
+          subject: `subject-${id}`,
+          receivedAt: "2026-11-01T00:00:00.000Z",
+          snippet: "",
+        })),
+      notFound: ids.filter((id) => id === "gone"),
+    };
+  },
+};
 
-// ─── テストアプリ ──────────────────────────────────────────────────────────────
-
-// 認証済み: session を直接セットして requireAuth をパスさせる
-const authApp = new Hono<{ Variables: HonoVariables }>();
-authApp.use("*", async (c, next) => {
-  c.set("session", {
-    id: "test-session-id",
-    email: null,
-    accessToken: "test-access-token",
-    refreshToken: null,
-    expiresAt: null,
-    createdAt: 0,
-  });
-  c.set("sessionId", "test-session-id");
-  await next();
+const routes = createMailsRoutes((accessToken) => {
+  tokens.push(accessToken);
+  return reader;
 });
-authApp.route("/api/mails", mailsRoutes);
-
-// 未認証: session をセットしないため requireAuth が 401 を返す
-const unauthApp = new Hono();
-unauthApp.route("/api/mails", mailsRoutes);
+const authApp = authedApp("/api/mails", routes);
+const unauthApp = anonymousApp("/api/mails", routes);
 
 // ─── POST /api/mails/search ───────────────────────────────────────────────────
 
@@ -66,6 +48,7 @@ describe("POST /api/mails/search", () => {
     const body = (await res.json()) as { ids: string[]; count: number };
     expect(body.ids).toEqual(["id1", "id2", "id3"]);
     expect(body.count).toBe(3);
+    expect(tokens.at(-1)).toBe(TEST_ACCESS_TOKEN);
   });
 
   it("未認証 → 401 を返す", async () => {
@@ -80,12 +63,8 @@ describe("POST /api/mails/search", () => {
 
 // ─── POST /api/mails/metadata ─────────────────────────────────────────────────
 
-const postMetadata = (app: typeof authApp | typeof unauthApp, body: unknown) =>
-  app.request("/api/mails/metadata", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+const postMetadata = (app: typeof authApp, body: unknown) =>
+  postJson(app, "/api/mails/metadata", body);
 
 describe("POST /api/mails/metadata", () => {
   it("認証済み → mails と notFound を返す", async () => {

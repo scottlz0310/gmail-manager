@@ -1,7 +1,5 @@
-import { sql } from "drizzle-orm";
-import { db } from "../db";
-import { messages } from "../db/schema";
-import { GmailService } from "./GmailService";
+import type { DeleteResultRecorder } from "./deleteResults";
+import type { GmailService } from "./GmailService";
 
 const CHUNK_SIZE = 500;
 const CHUNK_INTERVAL_MS = 200;
@@ -72,7 +70,14 @@ function scheduleCleanup(job: Job) {
   }, JOB_TTL_MS);
 }
 
-export async function startJob(jobId: string, accessToken: string, ids: string[]): Promise<void> {
+export type MailDeleter = Pick<GmailService, "batchDelete">;
+
+export async function startJob(
+  jobId: string,
+  gmail: MailDeleter,
+  ids: string[],
+  recorder: DeleteResultRecorder
+): Promise<void> {
   const job: Job = {
     id: jobId,
     status: "pending",
@@ -83,7 +88,7 @@ export async function startJob(jobId: string, accessToken: string, ids: string[]
   };
   jobs.set(jobId, job);
 
-  runJob(job, accessToken, ids).catch((err) => {
+  runJob(job, gmail, ids, recorder).catch((err) => {
     job.status = "failed";
     job.error = err instanceof Error ? err.message : String(err);
     emit(job, { type: "error", message: job.error });
@@ -92,10 +97,14 @@ export async function startJob(jobId: string, accessToken: string, ids: string[]
   });
 }
 
-async function runJob(job: Job, accessToken: string, ids: string[]): Promise<void> {
+async function runJob(
+  job: Job,
+  gmail: MailDeleter,
+  ids: string[],
+  recorder: DeleteResultRecorder
+): Promise<void> {
   job.status = "running";
   job.startedAt = Date.now();
-  const gmail = new GmailService(accessToken);
 
   emit(job, { type: "progress", done: 0, total: job.total, failed: 0 });
 
@@ -104,20 +113,7 @@ async function runJob(job: Job, accessToken: string, ids: string[]): Promise<voi
 
     try {
       await gmail.batchDelete(chunk);
-      await db
-        .insert(messages)
-        .values(
-          chunk.map((id) => ({
-            id,
-            status: "deleted" as const,
-            action: "batchDelete",
-            processedAt: new Date(),
-          }))
-        )
-        .onConflictDoUpdate({
-          target: messages.id,
-          set: { status: "deleted", action: "batchDelete", processedAt: new Date() },
-        });
+      await recorder.deleted(chunk);
 
       job.done += chunk.length;
       console.log(
@@ -125,26 +121,7 @@ async function runJob(job: Job, accessToken: string, ids: string[]): Promise<voi
       );
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : String(err);
-      await db
-        .insert(messages)
-        .values(
-          chunk.map((id) => ({
-            id,
-            status: "failed" as const,
-            action: "batchDelete",
-            errorMessage,
-            processedAt: new Date(),
-          }))
-        )
-        .onConflictDoUpdate({
-          target: messages.id,
-          set: {
-            status: "failed",
-            action: "batchDelete",
-            errorMessage: sql`excluded.error_message`,
-            processedAt: new Date(),
-          },
-        });
+      await recorder.failed(chunk, errorMessage);
 
       job.failed += chunk.length;
       console.error(

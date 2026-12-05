@@ -1,18 +1,13 @@
 import { useEffect, useState } from "react";
+import { fetchMe, type Me } from "./api/authApi";
 import Dashboard from "./components/Dashboard";
 import LoginPage from "./components/LoginPage";
-
-interface Me {
-  loggedIn: boolean;
-  email?: string;
-}
 
 export default function App() {
   const [me, setMe] = useState<Me | null>(null);
 
   useEffect(() => {
-    fetch("/api/auth/me", { credentials: "include" })
-      .then((r) => r.json())
+    fetchMe()
       .then(setMe)
       .catch(() => setMe({ loggedIn: false }));
   }, []);

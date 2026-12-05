@@ -1,16 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { db } from "../db";
+import { openDatabase } from "../db";
 import { sessions } from "../db/schema";
 import type { TokenRefresher } from "../services/googleAuth";
 import type { HonoVariables } from "../types";
-import { createSessionMiddleware, sessionMiddleware } from "./session";
+import { createSessionMiddleware } from "./session";
+
+const db = openDatabase(":memory:");
 
 // ─── テストアプリヘルパー ────────────────────────────────────────────────────────
 function buildTestApp(tokenRefresher?: TokenRefresher) {
   const app = new Hono<{ Variables: HonoVariables }>();
-  app.use("*", tokenRefresher ? createSessionMiddleware(tokenRefresher) : sessionMiddleware);
+  app.use("*", createSessionMiddleware(db, tokenRefresher));
   app.get("/test", (c) => {
     const session = c.get("session");
     return c.json({

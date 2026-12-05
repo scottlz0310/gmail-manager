@@ -1,4 +1,4 @@
-import { google } from "googleapis";
+import { type gmail_v1, google } from "googleapis";
 import type { MailMetadataResponse, MailQuery } from "../../../shared/mailApi";
 import { withRetry } from "./gmailApiCall";
 import { fetchMailMetadata } from "./mailMetadata";
@@ -13,13 +13,7 @@ export function buildQuery(query: MailQuery): string {
 }
 
 export class GmailService {
-  private readonly gmail;
-
-  constructor(accessToken: string) {
-    const auth = new google.auth.OAuth2();
-    auth.setCredentials({ access_token: accessToken });
-    this.gmail = google.gmail({ version: "v1", auth });
-  }
+  constructor(private readonly gmail: gmail_v1.Gmail) {}
 
   async list(query: MailQuery): Promise<string[]> {
     const q = buildQuery(query);
@@ -47,4 +41,10 @@ export class GmailService {
       this.gmail.users.messages.batchDelete({ userId: "me", requestBody: { ids } })
     );
   }
+}
+
+export function createGmailService(accessToken: string): GmailService {
+  const auth = new google.auth.OAuth2();
+  auth.setCredentials({ access_token: accessToken });
+  return new GmailService(google.gmail({ version: "v1", auth }));
 }
