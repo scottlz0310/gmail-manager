@@ -47,6 +47,8 @@ jobs:
           use_oidc: true
           files: ./server/coverage/lcov.info
           flags: server
+          # files を指定しても自動検出は止まらず、他フラグの lcov まで送ってしまう
+          disable_search: true
           fail_ci_if_error: true
 
       - name: Upload client coverage to Codecov
@@ -55,6 +57,7 @@ jobs:
           use_oidc: true
           files: ./client/coverage/lcov.info
           flags: client
+          disable_search: true
           fail_ci_if_error: true
 
       - name: Upload scripts coverage to Codecov
@@ -63,4 +66,10 @@ jobs:
           use_oidc: true
           files: ./coverage/scripts/lcov.info
           flags: scripts
+          disable_search: true
           fail_ci_if_error: true
+
+      # Codecov の無料プランは project のステータスを出さないため、同じ基準を CI で検査する。
+      # 未達でも Codecov のレポートは確認できるよう、アップロードの後に置く
+      - name: Project カバレッジの基準を検査
+        run: bun run coverage:gate

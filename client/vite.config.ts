@@ -12,7 +12,7 @@ export default defineConfig({
       provider: "v8",
       // テストが読み込まないファイルも分母に入れ、未テストの範囲を数値に出す
       include: ["src/**/*.{ts,tsx}"],
-      exclude: ["src/**/*.test.{ts,tsx}", "src/test/**", "src/main.tsx", "src/vite-env.d.ts"],
+      exclude: ["src/**/*.test.{ts,tsx}", "src/test/**", "src/vite-env.d.ts"],
       // Codecov で server/src と取り違えないよう、パスをリポジトリルート基準（client/src/...）で出す
       reporter: [
         "text",

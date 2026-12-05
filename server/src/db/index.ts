@@ -4,9 +4,13 @@ import { dirname, resolve } from "node:path";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import * as schema from "./schema";
 
-// テストは ":memory:" を指定し、利用者のセッションが入った実 DB に触れない
+// bun test は NODE_ENV=test を設定する。起動場所（server/ かルートか）に関わらず、
+// テストが利用者のセッションが入った実 DB に触れないようにする
 const DB_PATH =
-  process.env.GMAIL_MANAGER_DB_PATH ?? resolve(import.meta.dir, "../../../data/gmail-manager.db");
+  process.env.GMAIL_MANAGER_DB_PATH ??
+  (process.env.NODE_ENV === "test"
+    ? ":memory:"
+    : resolve(import.meta.dir, "../../../data/gmail-manager.db"));
 
 if (DB_PATH !== ":memory:") mkdirSync(dirname(DB_PATH), { recursive: true });
 

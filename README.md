@@ -201,7 +201,7 @@ bun run lint
 # Lint + 自動修正
 bun run lint:fix
 
-# テスト（server・client）とリマインダーのテスト
+# テスト（server・client）と .github/scripts のテスト
 bun run test
 bun run test:scripts
 
@@ -210,14 +210,19 @@ bun run --cwd server test:coverage
 bun run --cwd client test:coverage
 bun run test:scripts:coverage
 
+# 3 つの lcov の合計が codecov.yml の project 基準以上か検査（CI と同じ）
+bun run coverage:gate
+
 # Git hooks のインストール（初回のみ）
 bun run prepare
 ```
 
-server のテストは `GMAIL_MANAGER_DB_PATH=:memory:`（`server/src/test/preload.ts`）でメモリ上の DB を使い、
-`data/gmail-manager.db` のログインセッションには触れません。同じ環境変数で通常起動時の DB の場所も変更できます。
+server のテストは、`bun test` が設定する `NODE_ENV=test` によってメモリ上の DB を使います（server/ とルートのどちらから実行しても同じ）。
+`data/gmail-manager.db` のログインセッションには触れません。DB の場所は環境変数 `GMAIL_MANAGER_DB_PATH` で変更できます。
 
 カバレッジは Codecov で server・client・scripts の 3 フラグに分けて集計し、project・patch とも 80% を基準にします（`codecov.yml`）。
+Codecov の無料プランは project のステータスを出さないため、project の基準は CI の `coverage:gate` が同じ値で検査します。
+partial（分岐の一部だけ通った行）は Codecov と同じく未カバーとして数えます。
 
 ## プロジェクト構成
 
