@@ -19,12 +19,17 @@ function isRateLimited(err: unknown): boolean {
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+// signal が中断されたら、次の試行を始めずに中断理由で失敗させる
 export async function withRetry<T>(
   fn: () => Promise<T>,
-  sleep: (ms: number) => Promise<void> = defaultSleep
+  {
+    sleep = defaultSleep,
+    signal,
+  }: { sleep?: (ms: number) => Promise<void>; signal?: AbortSignal } = {}
 ): Promise<T> {
   let backoff = INITIAL_BACKOFF_MS;
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    signal?.throwIfAborted();
     try {
       return await fn();
     } catch (err: unknown) {
@@ -39,13 +44,15 @@ export async function withRetry<T>(
 export async function mapWithConcurrency<T, R>(
   items: readonly T[],
   limit: number,
-  fn: (item: T) => Promise<R>
+  fn: (item: T) => Promise<R>,
+  signal?: AbortSignal
 ): Promise<R[]> {
   const results = new Array<R>(items.length);
   let next = 0;
   let failed = false;
   const worker = async () => {
     while (!failed && next < items.length) {
+      signal?.throwIfAborted();
       const index = next++;
       try {
         results[index] = await fn(items[index]);

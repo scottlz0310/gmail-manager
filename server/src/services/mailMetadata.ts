@@ -45,19 +45,21 @@ export function toMailMetadata(message: gmail_v1.Schema$Message): MailMetadata {
   };
 }
 
+// signal は呼び出し元の切断で中断され、以降は新しい Gmail 呼び出し・リトライを始めない
 export async function fetchMailMetadata(
   gmail: gmail_v1.Gmail,
-  ids: string[]
+  ids: string[],
+  signal?: AbortSignal
 ): Promise<MailMetadataResponse> {
-  const results = await mapWithConcurrency(ids, METADATA_CONCURRENCY, async (id) => {
+  const fetchOne = async (id: string) => {
     try {
-      const res = await withRetry(() =>
-        gmail.users.messages.get({
-          userId: "me",
-          id,
-          format: "metadata",
-          metadataHeaders: METADATA_HEADERS,
-        })
+      const res = await withRetry(
+        () =>
+          gmail.users.messages.get(
+            { userId: "me", id, format: "metadata", metadataHeaders: METADATA_HEADERS },
+            { signal }
+          ),
+        { signal }
       );
       return { id, mail: toMailMetadata(res.data) };
     } catch (err) {
@@ -65,7 +67,8 @@ export async function fetchMailMetadata(
       if (httpStatusOf(err) === 404) return { id, mail: null };
       throw err;
     }
-  });
+  };
+  const results = await mapWithConcurrency(ids, METADATA_CONCURRENCY, fetchOne, signal);
 
   return {
     mails: results.flatMap((r) => (r.mail ? [r.mail] : [])),

@@ -3,13 +3,16 @@ import { Hono } from "hono";
 import type { HonoVariables } from "../types";
 import mailsRoutes from "./mails";
 
+const receivedSignals: (AbortSignal | undefined)[] = [];
+
 // ─── GmailService モック ───────────────────────────────────────────────────────
 mock.module("../services/GmailService", () => ({
   GmailService: class MockGmailService {
     async list(_query: unknown) {
       return ["id1", "id2", "id3"];
     }
-    async getMetadata(ids: string[]) {
+    async getMetadata(ids: string[], signal?: AbortSignal) {
+      receivedSignals.push(signal);
       return {
         mails: ids
           .filter((id) => id !== "gone")
@@ -90,10 +93,12 @@ describe("POST /api/mails/metadata", () => {
     const body = (await res.json()) as { mails: { id: string }[]; notFound: string[] };
     expect(body.mails.map((m) => m.id)).toEqual(["id1"]);
     expect(body.notFound).toEqual(["gone"]);
+    expect(receivedSignals.at(-1)).toBeInstanceOf(AbortSignal);
   });
 
   it.each([
     ["ids がない", {}],
+    ["query と ids の混在", { ids: ["id1"], query: {} }],
     ["ids が空", { ids: [] }],
     ["不正な ID を含む", { ids: ["id1", "a/b"] }],
     ["上限（100 件）超過", { ids: Array.from({ length: 101 }, (_, i) => `id${i}`) }],

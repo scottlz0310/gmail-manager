@@ -9,33 +9,39 @@ const noopSleep = () => Promise.resolve();
 describe("withRetry", () => {
   it("初回で成功したときそのまま値を返す", async () => {
     const fn = mock(() => Promise.resolve(42));
-    expect(await withRetry(fn, noopSleep)).toBe(42);
+    expect(await withRetry(fn, { sleep: noopSleep })).toBe(42);
     expect(fn).toHaveBeenCalledTimes(1);
   });
 
   it("429 エラーでリトライして成功する", async () => {
     let calls = 0;
-    const result = await withRetry(async () => {
-      if (++calls < 3) throw new Error("429 Too Many Requests");
-      return "ok";
-    }, noopSleep);
+    const result = await withRetry(
+      async () => {
+        if (++calls < 3) throw new Error("429 Too Many Requests");
+        return "ok";
+      },
+      { sleep: noopSleep }
+    );
     expect(result).toBe("ok");
     expect(calls).toBe(3);
   });
 
   it("quotaExceeded エラーでリトライして成功する", async () => {
     let calls = 0;
-    const result = await withRetry(async () => {
-      if (++calls < 2) throw new Error("quotaExceeded");
-      return "ok";
-    }, noopSleep);
+    const result = await withRetry(
+      async () => {
+        if (++calls < 2) throw new Error("quotaExceeded");
+        return "ok";
+      },
+      { sleep: noopSleep }
+    );
     expect(result).toBe("ok");
     expect(calls).toBe(2);
   });
 
   it("クォータ以外のエラーはリトライせず即座にスロー", async () => {
     const fn = mock(() => Promise.reject(new Error("network error")));
-    await expect(withRetry(fn, noopSleep)).rejects.toThrow("network error");
+    await expect(withRetry(fn, { sleep: noopSleep })).rejects.toThrow("network error");
     expect(fn).toHaveBeenCalledTimes(1);
   });
 
@@ -54,10 +60,13 @@ describe("withRetry", () => {
     ],
   ])("%s でリトライして成功する", async (_label, error) => {
     let calls = 0;
-    const result = await withRetry(async () => {
-      if (++calls < 2) throw error;
-      return "ok";
-    }, noopSleep);
+    const result = await withRetry(
+      async () => {
+        if (++calls < 2) throw error;
+        return "ok";
+      },
+      { sleep: noopSleep }
+    );
     expect(result).toBe("ok");
     expect(calls).toBe(2);
   });
@@ -66,13 +75,24 @@ describe("withRetry", () => {
     const fn = mock(() =>
       Promise.reject(Object.assign(new Error("Insufficient Permission"), { status: 403 }))
     );
-    await expect(withRetry(fn, noopSleep)).rejects.toThrow("Insufficient Permission");
+    await expect(withRetry(fn, { sleep: noopSleep })).rejects.toThrow("Insufficient Permission");
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it("バックオフ中に中断されたら次の試行を始めず中断理由で失敗する", async () => {
+    const controller = new AbortController();
+    const fn = mock(() => Promise.reject(new Error("quotaExceeded")));
+    const sleep = async () => controller.abort(new Error("client disconnected"));
+
+    await expect(withRetry(fn, { sleep, signal: controller.signal })).rejects.toThrow(
+      "client disconnected"
+    );
     expect(fn).toHaveBeenCalledTimes(1);
   });
 
   it("最大リトライ回数（5回）を超えたらスロー（計6回呼ばれる）", async () => {
     const fn = mock(() => Promise.reject(new Error("quotaExceeded")));
-    await expect(withRetry(fn, noopSleep)).rejects.toThrow("quotaExceeded");
+    await expect(withRetry(fn, { sleep: noopSleep })).rejects.toThrow("quotaExceeded");
     expect(fn).toHaveBeenCalledTimes(6); // 初回 + 5リトライ
   });
 });
@@ -96,6 +116,24 @@ describe("mapWithConcurrency", () => {
 
   it("空配列は即座に空配列を返す", async () => {
     expect(await mapWithConcurrency([], 3, async (n: number) => n)).toEqual([]);
+  });
+
+  it("中断されたら新しい要素を始めず中断理由で失敗する", async () => {
+    const controller = new AbortController();
+    const processed: number[] = [];
+    await expect(
+      mapWithConcurrency(
+        [1, 2, 3, 4],
+        1,
+        async (n) => {
+          processed.push(n);
+          if (n === 2) controller.abort(new Error("client disconnected"));
+          return n;
+        },
+        controller.signal
+      )
+    ).rejects.toThrow("client disconnected");
+    expect(processed).toEqual([1, 2]);
   });
 
   it("失敗したら残りの要素を処理せずにエラーを伝える", async () => {

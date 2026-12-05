@@ -3,12 +3,16 @@ import { Hono } from "hono";
 import type { HonoVariables } from "../types";
 import jobsRoutes from "./jobs";
 
+const deleteCalls: string[][] = [];
+
 // ─── GmailService のみモック ───────────────────────────────────────────────────
 // JobRunner をモックするとモジュールキャッシュを通じて
 // services/JobRunner.test.ts に影響するため、GmailService だけをモックする
 mock.module("../services/GmailService", () => ({
   GmailService: class MockGmailService {
-    async batchDelete(_ids: string[]) {}
+    async batchDelete(ids: string[]) {
+      deleteCalls.push(ids);
+    }
   },
 }));
 
@@ -51,8 +55,9 @@ describe("POST /api/jobs", () => {
 
   it.each([
     ["ids がない（旧形式の query）", { query: { category: "promotions" } }],
+    ["query と ids の混在", { ids: ["rejected1"], query: { category: "promotions" } }],
     ["ids が空", { ids: [] }],
-    ["不正な ID を含む", { ids: ["id1", "id 2"] }],
+    ["不正な ID を含む", { ids: ["rejected1", "id 2"] }],
   ])("%s → 400 を返しジョブを開始しない", async (_label, body) => {
     const res = await authApp.request("/api/jobs", {
       method: "POST",
@@ -61,6 +66,8 @@ describe("POST /api/jobs", () => {
     });
     expect(res.status).toBe(400);
     expect(((await res.json()) as { jobId?: string }).jobId).toBeUndefined();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(deleteCalls.flat()).not.toContain("rejected1");
   });
 
   it("未認証 → 401 を返す", async () => {

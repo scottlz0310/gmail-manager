@@ -8,7 +8,7 @@ import {
 import { requireAuth } from "../middleware/session";
 import { GmailService } from "../services/GmailService";
 import type { HonoVariables } from "../types";
-import { parseMessageIds } from "../validation/messageIds";
+import { parseIdsRequest } from "../validation/messageIds";
 
 const app = new Hono<{ Variables: HonoVariables }>();
 
@@ -28,12 +28,12 @@ app.post("/search", async (c) => {
 // POST /api/mails/metadata → 指定 ID の送信元・件名・日時・スニペットを返す
 app.post("/metadata", async (c) => {
   const session = c.get("session") as { accessToken: string };
-  const body = await c.req.json<{ ids?: unknown }>();
-  const parsed = parseMessageIds(body.ids, METADATA_BATCH_MAX);
+  const parsed = parseIdsRequest(await c.req.json(), METADATA_BATCH_MAX);
   if (!parsed.ok) return c.json({ error: parsed.error }, 400);
 
   const gmail = new GmailService(session.accessToken);
-  return c.json<MailMetadataResponse>(await gmail.getMetadata(parsed.ids));
+  // ブラウザが「中断」で切断したら、処理中のバッチでも新しい Gmail 呼び出しを始めない
+  return c.json<MailMetadataResponse>(await gmail.getMetadata(parsed.ids, c.req.raw.signal));
 });
 
 export default app;

@@ -38,8 +38,8 @@ export class GmailService {
     return ids;
   }
 
-  getMetadata(ids: string[]): Promise<MailMetadataResponse> {
-    return fetchMailMetadata(this.gmail, ids);
+  getMetadata(ids: string[], signal?: AbortSignal): Promise<MailMetadataResponse> {
+    return fetchMailMetadata(this.gmail, ids, signal);
   }
 
   async batchDelete(ids: string[]): Promise<void> {

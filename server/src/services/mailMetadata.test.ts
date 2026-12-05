@@ -58,8 +58,12 @@ describe("toMailMetadata", () => {
 });
 
 describe("fetchMailMetadata", () => {
-  const fakeGmail = (get: (params: { id: string }) => Promise<{ data: gmail_v1.Schema$Message }>) =>
-    ({ users: { messages: { get } } }) as unknown as gmail_v1.Gmail;
+  const fakeGmail = (
+    get: (
+      params: { id: string },
+      options: { signal?: AbortSignal }
+    ) => Promise<{ data: gmail_v1.Schema$Message }>
+  ) => ({ users: { messages: { get } } }) as unknown as gmail_v1.Gmail;
 
   it("metadata 形式で取得し、404 の ID は notFound に分ける", async () => {
     const get = mock(async ({ id }: { id: string }) => {
@@ -82,6 +86,25 @@ describe("fetchMailMetadata", () => {
       format: "metadata",
       metadataHeaders: ["From", "Subject"],
     });
+  });
+
+  it("中断シグナルを Gmail 呼び出しへ渡し、中断後は新しい取得を始めない", async () => {
+    const controller = new AbortController();
+    const signals: (AbortSignal | undefined)[] = [];
+    const get = mock(async ({ id }: { id: string }, { signal }: { signal?: AbortSignal }) => {
+      signals.push(signal);
+      // 最初の並列分（5 件）を開始した時点で中断する
+      if (signals.length === 5) controller.abort(new Error("client disconnected"));
+      await Promise.resolve();
+      return { data: { id } };
+    });
+    const ids = Array.from({ length: 100 }, (_, i) => `id${i}`);
+
+    await expect(fetchMailMetadata(fakeGmail(get), ids, controller.signal)).rejects.toThrow(
+      "client disconnected"
+    );
+    expect(get).toHaveBeenCalledTimes(5);
+    expect(signals.every((s) => s === controller.signal)).toBe(true);
   });
 
   it("404 以外のエラーは伝える", async () => {
