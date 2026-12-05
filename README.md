@@ -201,9 +201,23 @@ bun run lint
 # Lint + 自動修正
 bun run lint:fix
 
+# テスト（server・client）とリマインダーのテスト
+bun run test
+bun run test:scripts
+
+# カバレッジ（lcov を各 coverage/ に出力。CI はフラグ別に Codecov へ送る）
+bun run --cwd server test:coverage
+bun run --cwd client test:coverage
+bun run test:scripts:coverage
+
 # Git hooks のインストール（初回のみ）
 bun run prepare
 ```
+
+server のテストは `GMAIL_MANAGER_DB_PATH=:memory:`（`server/src/test/preload.ts`）でメモリ上の DB を使い、
+`data/gmail-manager.db` のログインセッションには触れません。同じ環境変数で通常起動時の DB の場所も変更できます。
+
+カバレッジは Codecov で server・client・scripts の 3 フラグに分けて集計し、project・patch とも 80% を基準にします（`codecov.yml`）。
 
 ## プロジェクト構成
 
@@ -211,14 +225,15 @@ bun run prepare
 gmail-manager/
   server/               # Hono バックエンド
     src/
-      routes/           # auth.ts, mails.ts, jobs.ts
-      services/         # GmailService.ts, JobRunner.ts, googleAuth.ts
+      routes/           # auth.ts, mails.ts, jobs.ts（依存を受け取るファクトリ。index.ts で組み立てる）
+      services/         # GmailService.ts, JobRunner.ts, deleteResults.ts, googleAuth.ts
       db/               # schema.ts, index.ts
       middleware/       # session.ts
     index.ts
   client/               # Vite + React フロントエンド
     src/
-      components/       # LoginPage, Dashboard, SearchForm, DeleteProgress
+      api/              # authApi.ts, mailApi.ts（サーバー API の呼び出し）
+      components/       # LoginPage, Dashboard, SearchForm, SearchResults, DeleteProgress など
       App.tsx
   data/                 # SQLite DB（gitignore）
   .env.local.example

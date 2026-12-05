@@ -31,19 +31,36 @@ jobs:
       - name: Lint (Biome)
         run: bun run lint
 
-      - name: Test with coverage
+      - name: Server test with coverage
         run: bun run --cwd server test:coverage
 
-      - name: Client test
-        run: bun run --cwd client test
+      - name: Client test with coverage
+        run: bun run --cwd client test:coverage
 
-      - name: OAuth リマインダーのテスト
-        run: bun test ./.github/scripts/oauth-reminder.test.ts
+      - name: OAuth リマインダーのテスト（カバレッジ付き）
+        run: bun run test:scripts:coverage
 
-      - name: Upload coverage to Codecov
+      # フラグごとに分けて送り、codecov.yml の after_n_builds で 3 件そろってから判定させる
+      - name: Upload server coverage to Codecov
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           use_oidc: true
           files: ./server/coverage/lcov.info
           flags: server
+          fail_ci_if_error: true
+
+      - name: Upload client coverage to Codecov
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          use_oidc: true
+          files: ./client/coverage/lcov.info
+          flags: client
+          fail_ci_if_error: true
+
+      - name: Upload scripts coverage to Codecov
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          use_oidc: true
+          files: ./coverage/scripts/lcov.info
+          flags: scripts
           fail_ci_if_error: true

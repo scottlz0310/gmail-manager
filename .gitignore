@@ -6,8 +6,8 @@ node_modules/
 client/dist/
 *.tsbuildinfo
 
-# テストカバレッジ
-server/coverage/
+# テストカバレッジ（server・client・ルートの scripts 用）
+coverage/
 
 # DB（ローカルデータ・gitignore）
 data/
