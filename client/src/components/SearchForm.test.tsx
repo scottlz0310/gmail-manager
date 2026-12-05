@@ -46,4 +46,40 @@ describe("SearchForm", () => {
     expect(screen.getByRole("button", { name: "メールを検索" })).toBeDisabled();
     expect(onSearch).not.toHaveBeenCalled();
   });
+
+  it("各検索条件の入力を反映し、未指定の項目は送らない", async () => {
+    const { onSearch, user } = renderForm();
+
+    await user.selectOptions(screen.getByLabelText("カテゴリ"), "social");
+    await user.clear(screen.getByLabelText("〇日以上前のメール"));
+    await user.type(screen.getByLabelText("〇日以上前のメール"), "30");
+    await user.selectOptions(screen.getByLabelText("既読 / 未読"), "unread");
+    await user.type(screen.getByLabelText("ラベル（任意）"), "  news  ");
+    await user.click(screen.getByRole("button", { name: "メールを検索" }));
+
+    await user.selectOptions(screen.getByLabelText("カテゴリ"), "");
+    await user.selectOptions(screen.getByLabelText("既読 / 未読"), "read");
+    await user.clear(screen.getByLabelText("ラベル（任意）"));
+    await user.click(screen.getByRole("button", { name: "メールを検索" }));
+
+    await user.selectOptions(screen.getByLabelText("既読 / 未読"), "");
+    await user.click(screen.getByRole("button", { name: "メールを検索" }));
+
+    expect(onSearch.mock.calls.map(([input]) => input.query)).toEqual([
+      { category: "social", olderThanDays: 30, isUnread: true, label: "news" },
+      { category: undefined, olderThanDays: 30, isUnread: false, label: undefined },
+      { category: undefined, olderThanDays: 30, isUnread: undefined, label: undefined },
+    ]);
+  });
+
+  it("検索中はボタンを無効にして表示を変える", () => {
+    render(
+      <SearchForm
+        initial={{ query: {}, filter: DEFAULT_REGEX_FILTER }}
+        onSearch={vi.fn()}
+        loading
+      />
+    );
+    expect(screen.getByRole("button", { name: "検索中..." })).toBeDisabled();
+  });
 });

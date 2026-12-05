@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { logout } from "../api/authApi";
 import { searchMails, startDeleteJob } from "../api/mailApi";
 import { DEFAULT_REGEX_FILTER } from "../lib/mailFilter";
 import DeleteProgress from "./DeleteProgress";
@@ -51,8 +52,7 @@ export default function Dashboard({ email, onLogout }: Props) {
 
   const handleLogout = async () => {
     setLogoutError(null);
-    const res = await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
-    if (!res.ok) {
+    if (!(await logout())) {
       setLogoutError("ログアウトに失敗しました。再度お試しください。");
       return;
     }

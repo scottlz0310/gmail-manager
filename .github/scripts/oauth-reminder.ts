@@ -1,3 +1,5 @@
+import { appendFile } from "node:fs/promises";
+
 const ISSUE_MARKER = "<!-- gmail-manager-oauth-reminder -->";
 
 interface Issue {
@@ -74,12 +76,9 @@ Google の警告メールと Cloud Console で対象クライアント・実期�
   return `Issue #${issue.number} に ${period} の確認通知を投稿しました。`;
 }
 
-if (import.meta.main) {
-  const repository = process.env.GITHUB_REPOSITORY;
-  const token = process.env.GH_TOKEN;
-  if (!repository || !token) throw new Error("GITHUB_REPOSITORY と GH_TOKEN が必要です。");
-  const request: Request = async <T>(path: string, body?: Record<string, string>): Promise<T> => {
-    const response = await fetch(`https://api.github.com${path}`, {
+export function createGitHubRequest(token: string, fetchFn: typeof fetch = fetch): Request {
+  return async <T>(path: string, body?: Record<string, string>): Promise<T> => {
+    const response = await fetchFn(`https://api.github.com${path}`, {
       method: body ? "POST" : "GET",
       headers: {
         Authorization: `Bearer ${token}`,
@@ -96,16 +95,34 @@ if (import.meta.main) {
     }
     return (await response.json()) as T;
   };
-  const result = await remind({
-    request,
-    repository,
-    now: new Date(),
-    deadline: process.env.OAUTH_WARNING_DEADLINE || undefined,
-    runUrl: `${process.env.GITHUB_SERVER_URL}/${repository}/actions/runs/${process.env.GITHUB_RUN_ID}`,
-  });
-  console.log(result);
-  if (process.env.GITHUB_STEP_SUMMARY) {
-    const { appendFile } = await import("node:fs/promises");
-    await appendFile(process.env.GITHUB_STEP_SUMMARY, `${result}\n`);
-  }
 }
+
+export async function main(
+  env: Record<string, string | undefined>,
+  {
+    fetchFn = fetch,
+    now = new Date(),
+    log = console.log,
+    appendSummary = appendFile,
+  }: {
+    fetchFn?: typeof fetch;
+    now?: Date;
+    log?: (message: string) => void;
+    appendSummary?: (path: string, text: string) => Promise<void>;
+  } = {}
+): Promise<void> {
+  const repository = env.GITHUB_REPOSITORY;
+  const token = env.GH_TOKEN;
+  if (!repository || !token) throw new Error("GITHUB_REPOSITORY と GH_TOKEN が必要です。");
+  const result = await remind({
+    request: createGitHubRequest(token, fetchFn),
+    repository,
+    now,
+    deadline: env.OAUTH_WARNING_DEADLINE || undefined,
+    runUrl: `${env.GITHUB_SERVER_URL}/${repository}/actions/runs/${env.GITHUB_RUN_ID}`,
+  });
+  log(result);
+  if (env.GITHUB_STEP_SUMMARY) await appendSummary(env.GITHUB_STEP_SUMMARY, `${result}\n`);
+}
+
+if (import.meta.main) await main(process.env);

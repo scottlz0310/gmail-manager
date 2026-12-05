@@ -1,14 +1,14 @@
 import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import * as schema from "./schema";
 
-const DATA_DIR = resolve(import.meta.dir, "../../../data");
-const DB_PATH = resolve(DATA_DIR, "gmail-manager.db");
+// テストは ":memory:" を指定し、利用者のセッションが入った実 DB に触れない
+const DB_PATH =
+  process.env.GMAIL_MANAGER_DB_PATH ?? resolve(import.meta.dir, "../../../data/gmail-manager.db");
 
-// data/ ディレクトリがなければ作成
-mkdirSync(DATA_DIR, { recursive: true });
+if (DB_PATH !== ":memory:") mkdirSync(dirname(DB_PATH), { recursive: true });
 
 const sqlite = new Database(DB_PATH, { create: true });
 sqlite.exec("PRAGMA journal_mode = WAL;");

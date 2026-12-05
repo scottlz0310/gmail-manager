@@ -4,9 +4,11 @@ import { serveStatic } from "hono/bun";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 import { sessionMiddleware } from "./middleware/session";
-import authRoutes from "./routes/auth";
-import jobsRoutes from "./routes/jobs";
-import mailsRoutes from "./routes/mails";
+import { authSettingsFromEnv, createAuthRoutes } from "./routes/auth";
+import { createJobsRoutes } from "./routes/jobs";
+import { createMailsRoutes } from "./routes/mails";
+import { createGmailService } from "./services/GmailService";
+import { createGoogleAuthClient } from "./services/googleAuth";
 
 const app = new Hono();
 
@@ -34,9 +36,12 @@ app.use("*", cors({ origin: CLIENT_ORIGIN, credentials: true }));
 // session middleware は API ルートのみに適用（静的アセットへの不要な DB ルックアップを回避）
 app.use("/api/*", sessionMiddleware);
 
-app.route("/api/auth", authRoutes);
-app.route("/api/mails", mailsRoutes);
-app.route("/api/jobs", jobsRoutes);
+app.route(
+  "/api/auth",
+  createAuthRoutes(createGoogleAuthClient(), authSettingsFromEnv(process.env))
+);
+app.route("/api/mails", createMailsRoutes(createGmailService));
+app.route("/api/jobs", createJobsRoutes(createGmailService));
 
 app.get("/health", (c) => c.json({ ok: true }));
 
