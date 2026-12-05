@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { db } from "../db";
 import { messages } from "../db/schema";
-import { GmailService, type MailQuery } from "./GmailService";
+import { GmailService } from "./GmailService";
 
 const CHUNK_SIZE = 500;
 const CHUNK_INTERVAL_MS = 200;
@@ -72,22 +72,18 @@ function scheduleCleanup(job: Job) {
   }, JOB_TTL_MS);
 }
 
-export async function startJob(
-  jobId: string,
-  accessToken: string,
-  query: MailQuery
-): Promise<void> {
+export async function startJob(jobId: string, accessToken: string, ids: string[]): Promise<void> {
   const job: Job = {
     id: jobId,
     status: "pending",
-    total: 0,
+    total: ids.length,
     done: 0,
     failed: 0,
     listeners: new Set(),
   };
   jobs.set(jobId, job);
 
-  runJob(job, accessToken, query).catch((err) => {
+  runJob(job, accessToken, ids).catch((err) => {
     job.status = "failed";
     job.error = err instanceof Error ? err.message : String(err);
     emit(job, { type: "error", message: job.error });
@@ -96,13 +92,11 @@ export async function startJob(
   });
 }
 
-async function runJob(job: Job, accessToken: string, query: MailQuery): Promise<void> {
+async function runJob(job: Job, accessToken: string, ids: string[]): Promise<void> {
   job.status = "running";
   job.startedAt = Date.now();
   const gmail = new GmailService(accessToken);
 
-  const ids = await gmail.list(query);
-  job.total = ids.length;
   emit(job, { type: "progress", done: 0, total: job.total, failed: 0 });
 
   for (let i = 0; i < ids.length; i += CHUNK_SIZE) {

@@ -2,28 +2,34 @@
 
 ## [Unreleased]
 
-### Fixed
+### Added
 
-- GitHub Actions の CI にジョブ単位の最小権限を明示し、Code scanning の権限未指定の指摘に対応。
-- Codecov のアップロード認証を GitHub Actions の OIDC に移行し、アップロードを行うジョブにのみ `id-token: write` を付与。
-
-### 追加
-
+- 正規表現によるメールの二次絞り込みを追加（#243）。送信元・件名・本文スニペットを照合対象に選べ、大文字・小文字の区別を切り替えられる。不正なパターンは入力欄にエラーを表示し、検索と削除に進めない。
+- 検索結果のメール一覧（送信元・件名・日時・スニペット）と、Gmail の該当メールを別タブで開くリンクを追加（#243）。メタデータは `POST /api/mails/metadata` で 100 件ずつ取得し、進捗表示・中断・段階的な一覧描画に対応。正規表現の照合はブラウザ側で行い、パターンを変えても再取得しない。
 - `bunfig.toml` に `minimumReleaseAge = 259200`（3 日）を追加し、公開から 3 日未満の版を bun が新規に解決しないようにした。lock file maintenance は Renovate の minimumReleaseAge を回避するための防御で、frozen install には影響しない。
 - OAuth セッションの有効期限間近（残り5分未満）でのリフレッシュトークンによるアクセストークン自動更新を追加（#143）。Google OAuth2 クライアントを DI 可能な構成とし、トークンローテーション・失効・一時エラー時のセッション維持をテスト。
 - 無人運用・最小権限の設計方針（CI に認証情報を配置しないセキュリティ境界、常駐バッチ環境の要件、`batchDelete` と `gmail.modify` のトレードオフ）を `docs/gmail-manager.md` に明文化（#143）。
 - OAuth 利用確認を毎月 GitHub の運用 Issue で通知する workflow と手動実行・同月の重複投稿防止を追加（#142）。Google の認証情報を CI に保存せず、期限不明時の確認手順と実行履歴を整備。
 - リマインダーの通知先は Organization 名ではなく担当ユーザー `@scottlz0310-user` を指定。
 
-### 変更
+### Changed
 
+- 削除ジョブ `POST /api/jobs` の入力を検索条件（`query`）から確認画面で提示した message ID の配列（`ids`）に変更（#243）。確認時の件数と削除対象が一致し、正規表現で絞り込んだメールだけを削除できる。旧形式の `query` は 400 で拒否する。
+- 結果画面で「抽出・閲覧」と「削除の確認」を分離し、削除は確認パネルで対象件数と完全削除であることを示してから実行するようにした（#243）。
+- Gmail API のレート制限を HTTP ステータス（429、および rate limit の 403）でも検出してリトライするようにした（#243）。
+- API の型と定数を `shared/mailApi.ts` に集約し、サーバーの `MailQuery` とクライアントの `SearchParams` の二重定義を解消した（#243）。
+- CI とルートの `test` スクリプトでクライアントのテスト（vitest）も実行するようにした（#243）。
 - Biome を 2.6.3 へ更新して設定を移行し、Markdown・YAML の検査を維持する。lefthook の対象を biome.json とそろえ、pre-push で lint・型検査・サーバーとリマインダーのテストを全体実行する。
 - ルートの型検査が直接使う TypeScript を devDependencies に明示し、workspace 内の間接的な配置に依存しないようにした。採用済みの版は維持する。
 - `.gitattributes` でテキストを LF に統一し、Windows の `core.autocrlf=true` の新規 clone でも未変更ファイルが pre-push の整形違反にならないようにした。
-
 - OAuth2 クライアント生成およびトークン更新ロジックを `server/src/services/googleAuth.ts` にモジュール化・共通化（#143）。
 - 自分用のローカル利用・BYO クライアント・External/Testing 継続の OAuth 運用方針を明文化（#147）。同意画面とテストユーザーの設定、完全削除権限、トークン失効時の再ログインを README に追記し、初期設計の OAuth 節を現行実装に合わせて修正。
 - `renovate.json` の `extends` から、中央プリセットで解除済みの非推奨プリセット（`options/automerge`・`options/schedule`・`options/security`）への参照を削除した。スケジュール・待機期間・自動マージ等は中央側で既に解除されているため更新の挙動は変わらず、Dependency Dashboard の警告表示が消える。
+
+### Fixed
+
+- GitHub Actions の CI にジョブ単位の最小権限を明示し、Code scanning の権限未指定の指摘に対応。
+- Codecov のアップロード認証を GitHub Actions の OIDC に移行し、アップロードを行うジョブにのみ `id-token: write` を付与。
 
 ## [0.2.0] - 2026-03-27
 

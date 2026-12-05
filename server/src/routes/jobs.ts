@@ -2,21 +2,23 @@ import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { requireAuth } from "../middleware/session";
-import type { MailQuery } from "../services/GmailService";
 import { getJob, startJob, subscribeJob } from "../services/JobRunner";
 import type { HonoVariables } from "../types";
+import { parseMessageIds } from "../validation/messageIds";
 
 const app = new Hono<{ Variables: HonoVariables }>();
 
 app.use("*", requireAuth);
 
-// POST /api/jobs → ジョブ開始・job ID を返す
+// POST /api/jobs → 確認画面で提示した ID 群を削除するジョブを開始し、job ID を返す
 app.post("/", async (c) => {
   const session = c.get("session") as { accessToken: string };
-  const body = await c.req.json<{ query: MailQuery }>();
+  const body = await c.req.json<{ ids?: unknown }>();
+  const parsed = parseMessageIds(body.ids);
+  if (!parsed.ok) return c.json({ error: parsed.error }, 400);
 
   const jobId = randomUUID();
-  await startJob(jobId, session.accessToken, body.query);
+  await startJob(jobId, session.accessToken, parsed.ids);
 
   return c.json({ jobId });
 });

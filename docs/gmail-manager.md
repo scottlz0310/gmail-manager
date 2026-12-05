@@ -36,6 +36,8 @@
   - 期間（例：90日以上前）
   - 未読 / 既読
   - ラベル
+  - 正規表現による二次絞り込み（送信元・件名・本文スニペットをクライアント側で照合）
+  - 抽出したメールの一覧閲覧と Gmail 本家への遷移
 
 - メール操作
   - 一括削除（batchDelete）
@@ -271,7 +273,8 @@ email
 ```
 1. WebUIで検索条件を入力
 2. /api/mails/search → MailQuery を構築 → Gmail APIでメールID取得
-3. 取得IDをchunk分割（500件単位）
+   （正規表現指定時は /api/mails/metadata で 100 件ずつメタデータを取得し、クライアントで照合）
+3. 確認画面で提示した ID 群を /api/jobs に渡し、chunk分割（500件単位）
 4. batchDelete 実行
 5. Supabase Realtime で進捗をWebUIにpush
 6. DBの messages テーブルに処理結果を記録（status: 'deleted' or 'failed'）

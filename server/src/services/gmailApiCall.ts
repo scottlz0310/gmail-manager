@@ -1,0 +1,60 @@
+const MAX_RETRIES = 5;
+const INITIAL_BACKOFF_MS = 1000;
+
+export function httpStatusOf(err: unknown): number | undefined {
+  if (typeof err !== "object" || err === null) return undefined;
+  const { status, response } = err as { status?: unknown; response?: { status?: unknown } };
+  if (typeof status === "number") return status;
+  return typeof response?.status === "number" ? response.status : undefined;
+}
+
+// Gmail のレート制限は 429 のほか 403 (userRateLimitExceeded / rateLimitExceeded) でも返る
+function isRateLimited(err: unknown): boolean {
+  const status = httpStatusOf(err);
+  if (status === 429) return true;
+  if (!(err instanceof Error)) return false;
+  if (status === 403) return /rate ?limit/i.test(err.message);
+  return err.message.includes("429") || err.message.includes("quotaExceeded");
+}
+
+const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+export async function withRetry<T>(
+  fn: () => Promise<T>,
+  sleep: (ms: number) => Promise<void> = defaultSleep
+): Promise<T> {
+  let backoff = INITIAL_BACKOFF_MS;
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    try {
+      return await fn();
+    } catch (err: unknown) {
+      if (!isRateLimited(err) || attempt === MAX_RETRIES) throw err;
+      await sleep(Math.min(backoff, 60_000));
+      backoff *= 2;
+    }
+  }
+  throw new Error("unreachable");
+}
+
+export async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  let failed = false;
+  const worker = async () => {
+    while (!failed && next < items.length) {
+      const index = next++;
+      try {
+        results[index] = await fn(items[index]);
+      } catch (err) {
+        failed = true;
+        throw err;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}

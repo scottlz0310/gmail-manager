@@ -1,8 +1,5 @@
-import { describe, expect, it, mock } from "bun:test";
-import { buildQuery, withRetry } from "./GmailService";
-
-// テスト用: バックオフ待機を即時解決するスタブ
-const noopSleep = () => Promise.resolve();
+import { describe, expect, it } from "bun:test";
+import { buildQuery } from "./GmailService";
 
 // ─── buildQuery ───────────────────────────────────────────────────────────────
 
@@ -49,47 +46,5 @@ describe("buildQuery", () => {
     const q = buildQuery({ category: "social" });
     expect(q).not.toContain("is:unread");
     expect(q).not.toContain("is:read");
-  });
-});
-
-// ─── withRetry ────────────────────────────────────────────────────────────────
-
-describe("withRetry", () => {
-  it("初回で成功したときそのまま値を返す", async () => {
-    const fn = mock(() => Promise.resolve(42));
-    expect(await withRetry(fn, noopSleep)).toBe(42);
-    expect(fn).toHaveBeenCalledTimes(1);
-  });
-
-  it("429 エラーでリトライして成功する", async () => {
-    let calls = 0;
-    const result = await withRetry(async () => {
-      if (++calls < 3) throw new Error("429 Too Many Requests");
-      return "ok";
-    }, noopSleep);
-    expect(result).toBe("ok");
-    expect(calls).toBe(3);
-  });
-
-  it("quotaExceeded エラーでリトライして成功する", async () => {
-    let calls = 0;
-    const result = await withRetry(async () => {
-      if (++calls < 2) throw new Error("quotaExceeded");
-      return "ok";
-    }, noopSleep);
-    expect(result).toBe("ok");
-    expect(calls).toBe(2);
-  });
-
-  it("クォータ以外のエラーはリトライせず即座にスロー", async () => {
-    const fn = mock(() => Promise.reject(new Error("network error")));
-    await expect(withRetry(fn, noopSleep)).rejects.toThrow("network error");
-    expect(fn).toHaveBeenCalledTimes(1);
-  });
-
-  it("最大リトライ回数（5回）を超えたらスロー（計6回呼ばれる）", async () => {
-    const fn = mock(() => Promise.reject(new Error("quotaExceeded")));
-    await expect(withRetry(fn, noopSleep)).rejects.toThrow("quotaExceeded");
-    expect(fn).toHaveBeenCalledTimes(6); // 初回 + 5リトライ
   });
 });

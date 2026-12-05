@@ -34,6 +34,9 @@ jobs:
       - name: Test with coverage
         run: bun run --cwd server test:coverage
 
+      - name: Client test
+        run: bun run --cwd client test
+
       - name: OAuth リマインダーのテスト
         run: bun test ./.github/scripts/oauth-reminder.test.ts
 

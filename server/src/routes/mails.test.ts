@@ -7,7 +7,22 @@ import mailsRoutes from "./mails";
 mock.module("../services/GmailService", () => ({
   GmailService: class MockGmailService {
     async list(_query: unknown) {
-      return ["id-1", "id-2", "id-3"];
+      return ["id1", "id2", "id3"];
+    }
+    async getMetadata(ids: string[]) {
+      return {
+        mails: ids
+          .filter((id) => id !== "gone")
+          .map((id) => ({
+            id,
+            threadId: null,
+            from: "a@example.com",
+            subject: `subject-${id}`,
+            receivedAt: null,
+            snippet: "",
+          })),
+        notFound: ids.filter((id) => id === "gone"),
+      };
     }
   },
 }));
@@ -45,7 +60,7 @@ describe("POST /api/mails/search", () => {
     });
     expect(res.status).toBe(200);
     const body = (await res.json()) as { ids: string[]; count: number };
-    expect(body.ids).toEqual(["id-1", "id-2", "id-3"]);
+    expect(body.ids).toEqual(["id1", "id2", "id3"]);
     expect(body.count).toBe(3);
   });
 
@@ -55,6 +70,41 @@ describe("POST /api/mails/search", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ category: "promotions" }),
     });
+    expect(res.status).toBe(401);
+  });
+});
+
+// ─── POST /api/mails/metadata ─────────────────────────────────────────────────
+
+const postMetadata = (app: typeof authApp | typeof unauthApp, body: unknown) =>
+  app.request("/api/mails/metadata", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+describe("POST /api/mails/metadata", () => {
+  it("認証済み → mails と notFound を返す", async () => {
+    const res = await postMetadata(authApp, { ids: ["id1", "gone"] });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { mails: { id: string }[]; notFound: string[] };
+    expect(body.mails.map((m) => m.id)).toEqual(["id1"]);
+    expect(body.notFound).toEqual(["gone"]);
+  });
+
+  it.each([
+    ["ids がない", {}],
+    ["ids が空", { ids: [] }],
+    ["不正な ID を含む", { ids: ["id1", "a/b"] }],
+    ["上限（100 件）超過", { ids: Array.from({ length: 101 }, (_, i) => `id${i}`) }],
+  ])("%s → 400 を返す", async (_label, body) => {
+    const res = await postMetadata(authApp, body);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBeTruthy();
+  });
+
+  it("未認証 → 401 を返す", async () => {
+    const res = await postMetadata(unauthApp, { ids: ["id1"] });
     expect(res.status).toBe(401);
   });
 });

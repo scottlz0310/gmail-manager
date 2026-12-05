@@ -1,30 +1,38 @@
 import { useState } from "react";
+import type { MailQuery } from "../../../shared/mailApi";
+import { compileFilter, type RegexFilter } from "../lib/mailFilter";
+import RegexFilterFields from "./RegexFilterFields";
 
-export interface SearchParams {
-  category?: "promotions" | "social" | "updates";
-  olderThanDays?: number;
-  isUnread?: boolean;
-  label?: string;
+export interface SearchInput {
+  query: MailQuery;
+  filter: RegexFilter;
 }
 
 interface Props {
-  onSearch: (params: SearchParams) => void;
+  initial: SearchInput;
+  onSearch: (input: SearchInput) => void;
   loading: boolean;
 }
 
-export default function SearchForm({ onSearch, loading }: Props) {
-  const [category, setCategory] = useState<SearchParams["category"]>("promotions");
-  const [olderThanDays, setOlderThanDays] = useState<number>(90);
-  const [isUnread, setIsUnread] = useState<boolean | undefined>(undefined);
-  const [label, setLabel] = useState("");
+export default function SearchForm({ initial, onSearch, loading }: Props) {
+  const [category, setCategory] = useState<MailQuery["category"]>(initial.query.category);
+  const [olderThanDays, setOlderThanDays] = useState<number>(initial.query.olderThanDays ?? 0);
+  const [isUnread, setIsUnread] = useState<boolean | undefined>(initial.query.isUnread);
+  const [label, setLabel] = useState(initial.query.label ?? "");
+  const [filter, setFilter] = useState(initial.filter);
+  const compiled = compileFilter(filter);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (compiled.status === "invalid") return;
     onSearch({
-      category: category || undefined,
-      olderThanDays: olderThanDays || undefined,
-      isUnread,
-      label: label.trim() || undefined,
+      query: {
+        category: category || undefined,
+        olderThanDays: olderThanDays || undefined,
+        isUnread,
+        label: label.trim() || undefined,
+      },
+      filter,
     });
   };
 
@@ -42,7 +50,7 @@ export default function SearchForm({ onSearch, loading }: Props) {
         <select
           id="category"
           value={category ?? ""}
-          onChange={(e) => setCategory((e.target.value as SearchParams["category"]) || undefined)}
+          onChange={(e) => setCategory((e.target.value as MailQuery["category"]) || undefined)}
           className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
         >
           <option value="">指定なし</option>
@@ -103,9 +111,15 @@ export default function SearchForm({ onSearch, loading }: Props) {
         />
       </div>
 
+      <RegexFilterFields
+        value={filter}
+        onChange={setFilter}
+        error={compiled.status === "invalid" ? compiled.error : undefined}
+      />
+
       <button
         type="submit"
-        disabled={loading}
+        disabled={loading || compiled.status === "invalid"}
         className="py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-medium transition-colors"
       >
         {loading ? "検索中..." : "メールを検索"}
