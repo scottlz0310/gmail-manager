@@ -1,11 +1,21 @@
 import type { gmail_v1 } from "googleapis";
 import type { MailMetadata, MailMetadataResponse } from "../../../shared/mailApi";
-import { httpStatusOf, mapWithConcurrency, withRetry } from "./gmailApiCall";
+import {
+  createPacer,
+  httpStatusOf,
+  mapWithConcurrency,
+  type Pacer,
+  withRetry,
+} from "./gmailApiCall";
 
 const METADATA_HEADERS = ["From", "Subject"];
-// 1 件約 340ms で、速度は並列数に比例する（2026-12 の実測: 並列 40 で約 84 件/秒、並列 60・3,000 件でも制限エラー 0 件）。
-// 公式のユーザー単位上限（6,000 units/分、messages.get は 20 units）より速いが、制限された場合は withRetry が再試行する
+// 2026-12 の実測: 40 件/秒は 5 分（12,002 件）続けても制限なし。50・60 件/秒は約 90 秒で 403 "Quota exceeded"。
+// 上限は回数の単純な分単位の枠ではなく、溜めた余裕を消費する方式とみられ、短時間だけでは安全な速度を判断できない
+const METADATA_PER_SECOND = 40;
+// 1 件約 340ms のため、上記の速度に必要な並列数（約 14）より余裕を持たせた上限
 const METADATA_CONCURRENCY = 40;
+// クォータはユーザー単位のため、同時に来たリクエストでも速度を共有する
+const metadataPacer = createPacer(METADATA_PER_SECOND);
 
 const NAMED_ENTITIES: Record<string, string> = {
   amp: "&",
@@ -58,21 +68,26 @@ export function toMailMetadata(message: gmail_v1.Schema$Message): MailMetadata {
   };
 }
 
-// signal は呼び出し元の切断で中断され、以降は新しい Gmail 呼び出し・リトライを始めない
+// 呼び出し元の切断、または 1 件の失敗で、以降は新しい Gmail 呼び出し・リトライを始めない
 export async function fetchMailMetadata(
   gmail: gmail_v1.Gmail,
   ids: string[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  pace: Pacer = metadataPacer
 ): Promise<MailMetadataResponse> {
-  const fetchOne = async (id: string) => {
+  const fetchOne = async (id: string, itemSignal: AbortSignal) => {
     try {
       const res = await withRetry(
-        () =>
-          gmail.users.messages.get(
+        async () => {
+          await pace();
+          // 速度調整で待っている間に切断・失敗していたら、Gmail を呼ばない
+          itemSignal.throwIfAborted();
+          return gmail.users.messages.get(
             { userId: "me", id, format: "metadata", metadataHeaders: METADATA_HEADERS },
-            { signal }
-          ),
-        { signal }
+            { signal: itemSignal }
+          );
+        },
+        { signal: itemSignal }
       );
       return { id, mail: toMailMetadata(res.data) };
     } catch (err) {

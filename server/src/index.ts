@@ -4,6 +4,7 @@ import { serveStatic } from "hono/bun";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 import { DEFAULT_DB_PATH, openDatabase } from "./db";
+import { apiErrorHandler } from "./middleware/errorHandler";
 import { createSessionMiddleware } from "./middleware/session";
 import { authSettingsFromEnv, createAuthRoutes } from "./routes/auth";
 import { createJobsRoutes } from "./routes/jobs";
@@ -33,6 +34,7 @@ const CLIENT_ORIGIN = isProd
   ? getDefaultClientOrigin()
   : (process.env.CLIENT_ORIGIN ?? getDefaultClientOrigin());
 
+app.onError(apiErrorHandler);
 app.use("*", logger());
 app.use("*", cors({ origin: CLIENT_ORIGIN, credentials: true }));
 

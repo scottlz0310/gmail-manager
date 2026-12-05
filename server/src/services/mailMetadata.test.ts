@@ -87,6 +87,7 @@ describe("toMailMetadata", () => {
 });
 
 describe("fetchMailMetadata", () => {
+  const noPace = async () => {};
   const fakeGmail = (
     get: (
       params: { id: string },
@@ -110,7 +111,7 @@ describe("fetchMailMetadata", () => {
       };
     });
 
-    const result = await fetchMailMetadata(fakeGmail(get), ["a1", "gone", "b2"]);
+    const result = await fetchMailMetadata(fakeGmail(get), ["a1", "gone", "b2"], undefined, noPace);
 
     expect(result.mails.map((m) => [m.id, m.subject])).toEqual([
       ["a1", "subject-a1"],
@@ -137,17 +138,61 @@ describe("fetchMailMetadata", () => {
     });
     const ids = Array.from({ length: 100 }, (_, i) => `id${i}`);
 
-    await expect(fetchMailMetadata(fakeGmail(get), ids, controller.signal)).rejects.toThrow(
+    await expect(fetchMailMetadata(fakeGmail(get), ids, controller.signal, noPace)).rejects.toThrow(
       "client disconnected"
     );
     expect(get).toHaveBeenCalledTimes(5);
-    expect(signals.every((s) => s === controller.signal)).toBe(true);
+    expect(signals.every((s) => s?.aborted)).toBe(true);
+  });
+
+  it("再試行を含む各 Gmail 呼び出しの前に速度調整を待つ", async () => {
+    const events: string[] = [];
+    const pace = async () => {
+      events.push("pace");
+    };
+    let calls = 0;
+    const get = mock(async ({ id }: { id: string }) => {
+      events.push(`get:${id}`);
+      if (++calls === 1) {
+        throw Object.assign(new Error("Quota exceeded for quota metric 'Queries'"), {
+          status: 403,
+        });
+      }
+      return { data: realShapedMessage({ id }) };
+    });
+
+    await fetchMailMetadata(fakeGmail(get), ["a1"], undefined, pace);
+
+    expect(events).toEqual(["pace", "get:a1", "pace", "get:a1"]);
+  });
+
+  it("1 件が失敗したら、速度調整で待っていた別の ID の Gmail 呼び出しを始めない", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => {
+      release = r;
+    });
+    let paces = 0;
+    const pace = () => (++paces === 1 ? Promise.resolve() : held);
+    const get = mock(async ({ id }: { id: string }) => {
+      if (id === "a1") throw Object.assign(new Error("Invalid Credentials"), { status: 401 });
+      return { data: realShapedMessage({ id }) };
+    });
+
+    await expect(fetchMailMetadata(fakeGmail(get), ["a1", "b2"], undefined, pace)).rejects.toThrow(
+      "Invalid Credentials"
+    );
+    release();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(get.mock.calls.map(([params]) => params.id)).toEqual(["a1"]);
   });
 
   it("404 以外のエラーは伝える", async () => {
     const gmail = fakeGmail(async () => {
       throw Object.assign(new Error("Invalid Credentials"), { status: 401 });
     });
-    await expect(fetchMailMetadata(gmail, ["a1"])).rejects.toThrow("Invalid Credentials");
+    await expect(fetchMailMetadata(gmail, ["a1"], undefined, noPace)).rejects.toThrow(
+      "Invalid Credentials"
+    );
   });
 });

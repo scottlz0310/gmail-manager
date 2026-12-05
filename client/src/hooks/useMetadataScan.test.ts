@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { MailMetadataResponse } from "../../../shared/mailApi";
+import { type MailMetadataResponse, METADATA_BATCH_MAX } from "../../../shared/mailApi";
 import { useMetadataScan } from "./useMetadataScan";
 
 const mail = (id: string) => ({
@@ -43,6 +43,34 @@ describe("useMetadataScan", () => {
     await waitFor(() =>
       expect(result.current).toMatchObject({ status: "error", error: "HTTP 500" })
     );
+  });
+
+  it("失敗後に再開すると取得済みの結果を残し、失敗したバッチから取得する", async () => {
+    const ids = Array.from({ length: METADATA_BATCH_MAX + 1 }, (_, i) => `id${i}`);
+    let failSecond = true;
+    const fetchBatch = vi.fn(async (batch: string[]): Promise<MailMetadataResponse> => {
+      if (batch[0] !== "id0" && failSecond) {
+        failSecond = false;
+        throw new Error("HTTP 500");
+      }
+      return { mails: batch.map(mail), notFound: [] };
+    });
+    const { result } = renderHook(() => useMetadataScan(ids, true, fetchBatch));
+    await waitFor(() =>
+      expect(result.current).toMatchObject({ status: "error", scanned: METADATA_BATCH_MAX })
+    );
+
+    act(() => result.current.resume());
+
+    await waitFor(() => expect(result.current.status).toBe("done"));
+    expect(result.current.scanned).toBe(ids.length);
+    expect(result.current.mails.map((m) => m.id)).toEqual(ids);
+    expect(result.current.error).toBeUndefined();
+    expect(fetchBatch.mock.calls.map(([batch]) => batch[0])).toEqual([
+      "id0",
+      `id${METADATA_BATCH_MAX}`,
+      `id${METADATA_BATCH_MAX}`,
+    ]);
   });
 
   it("取得中に中断すると取得を止めて cancelled にし、完了後の中断は状態を変えない", async () => {

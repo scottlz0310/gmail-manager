@@ -157,4 +157,36 @@ describe("SearchResults", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Invalid Credentials");
     expect(screen.getByText("メール情報の取得に失敗したため削除できません")).toBeInTheDocument();
   });
+
+  it("失敗後に「続きから再開」を選ぶと取得し直し、一覧と削除導線が戻る", async () => {
+    fetchMock.mockImplementationOnce(
+      async () => new Response(JSON.stringify({ error: "Internal" }), { status: 500 })
+    );
+    const { user } = renderResults({ pattern: "No" });
+    await screen.findByRole("alert");
+
+    await user.click(screen.getByRole("button", { name: "続きから再開" }));
+
+    await waitFor(() =>
+      expect(subjects()).toEqual(["【領収書】ご注文 No.1001", "予約確認 No.2002"])
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "削除へ進む（2 件）" })).toBeInTheDocument();
+  });
+
+  it("Gmail のクォータ超過では残り秒数を表示して待ち、自動で取得し直す", async () => {
+    fetchMock.mockImplementationOnce(
+      async () =>
+        new Response(JSON.stringify({ error: "Quota exceeded", retryAfterSeconds: 1 }), {
+          status: 429,
+        })
+    );
+    renderResults({ pattern: "No" });
+
+    expect(
+      await screen.findByText(/Gmail の利用上限に達したため待機中（残り 1 秒）/)
+    ).toBeInTheDocument();
+    await waitFor(() => expect(subjects()).toHaveLength(2), { timeout: 3000 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });

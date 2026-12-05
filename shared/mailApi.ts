@@ -28,6 +28,12 @@ export interface MailMetadataResponse {
 
 export const METADATA_BATCH_MAX = 100;
 
+// API の失敗応答。retryAfterSeconds は Gmail のクォータ超過時のみ付き、その秒数後に再試行できる
+export interface ApiErrorResponse {
+  error: string;
+  retryAfterSeconds?: number;
+}
+
 export interface DeleteJobRequest {
   ids: string[];
 }
