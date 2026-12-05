@@ -5,10 +5,9 @@ import { type CompiledFilter, compileFilter, DEFAULT_REGEX_FILTER } from "./mail
 
 const mail = (id: string): MailMetadata => ({
   id,
-  threadId: null,
   from: "",
   subject: "",
-  receivedAt: null,
+  receivedAt: "2026-11-01T00:00:00.000Z",
   snippet: "",
 });
 

@@ -13,15 +13,16 @@ mock.module("../services/GmailService", () => ({
     }
     async getMetadata(ids: string[], signal?: AbortSignal) {
       receivedSignals.push(signal);
+      signal?.throwIfAborted();
+      if (ids.includes("broken")) throw new Error("Gmail API error");
       return {
         mails: ids
           .filter((id) => id !== "gone")
           .map((id) => ({
             id,
-            threadId: null,
             from: "a@example.com",
             subject: `subject-${id}`,
-            receivedAt: null,
+            receivedAt: "2026-11-01T00:00:00.000Z",
             snippet: "",
           })),
         notFound: ids.filter((id) => id === "gone"),
@@ -106,6 +107,25 @@ describe("POST /api/mails/metadata", () => {
     const res = await postMetadata(authApp, body);
     expect(res.status).toBe(400);
     expect(((await res.json()) as { error: string }).error).toBeTruthy();
+  });
+
+  it("クライアントが切断したら 499 で終え、エラーとして扱わない", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const res = await authApp.request(
+      new Request("http://localhost/api/mails/metadata", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: ["id1"] }),
+        signal: controller.signal,
+      })
+    );
+    expect(res.status).toBe(499);
+  });
+
+  it("切断以外の失敗はエラーとして伝播する", async () => {
+    const res = await postMetadata(authApp, { ids: ["broken"] });
+    expect(res.status).toBe(500);
   });
 
   it("未認証 → 401 を返す", async () => {

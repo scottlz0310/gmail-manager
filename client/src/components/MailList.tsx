@@ -24,11 +24,9 @@ export default function MailList({ mails, email }: Props) {
           <li key={mail.id} className="p-3 flex flex-col gap-1 text-sm">
             <div className="flex justify-between gap-3 text-gray-500 dark:text-gray-400">
               <span className="truncate">{mail.from || "（送信元なし）"}</span>
-              {mail.receivedAt && (
-                <time dateTime={mail.receivedAt} className="shrink-0">
-                  {dateFormat.format(new Date(mail.receivedAt))}
-                </time>
-              )}
+              <time dateTime={mail.receivedAt} className="shrink-0">
+                {dateFormat.format(new Date(mail.receivedAt))}
+              </time>
             </div>
             <a
               href={gmailMessageUrl(mail.id, email)}

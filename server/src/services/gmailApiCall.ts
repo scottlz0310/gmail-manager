@@ -8,12 +8,13 @@ export function httpStatusOf(err: unknown): number | undefined {
   return typeof response?.status === "number" ? response.status : undefined;
 }
 
-// Gmail のレート制限は 429 のほか 403 (userRateLimitExceeded / rateLimitExceeded) でも返る
+// Gmail のレート制限は 429 のほか 403 でも返る。403 の文言は公式の User Rate Limit Exceeded 等と、
+// 実機（2026-12）で観測した「Quota exceeded for quota metric ... Units per minute per user」の両方を拾う
 function isRateLimited(err: unknown): boolean {
   const status = httpStatusOf(err);
   if (status === 429) return true;
   if (!(err instanceof Error)) return false;
-  if (status === 403) return /rate ?limit/i.test(err.message);
+  if (status === 403) return /rate ?limit|quota exceeded/i.test(err.message);
   return err.message.includes("429") || err.message.includes("quotaExceeded");
 }
 

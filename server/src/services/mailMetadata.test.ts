@@ -16,44 +16,73 @@ describe("decodeHtmlEntities", () => {
   });
 });
 
+// 実 Gmail の format=metadata 応答（metadataHeaders=From,Subject）と同じ項目構成。値は架空
+const realShapedMessage = (overrides: gmail_v1.Schema$Message = {}): gmail_v1.Schema$Message => ({
+  id: "19a2b3c4d5e6f708",
+  threadId: "19a2b3c4d5e6f708",
+  labelIds: ["INBOX", "CATEGORY_UPDATES"],
+  snippet: "ご利用明細 &amp; 領収書 &lt;No.0001&gt; It&#39;s",
+  payload: {
+    mimeType: "multipart/alternative",
+    headers: [
+      { name: "From", value: "Shop <shop@example.com>" },
+      { name: "Subject", value: "【領収書】No.0001" },
+    ],
+  },
+  sizeEstimate: 12345,
+  historyId: "987654",
+  internalDate: "1733400000000",
+  ...overrides,
+});
+
 describe("toMailMetadata", () => {
-  it("ヘッダー名の大文字・小文字を区別せず送信元と件名を取り出す", () => {
-    expect(
-      toMailMetadata({
-        id: "abc123",
-        threadId: "thread1",
-        internalDate: "1733400000000",
-        snippet: "ご利用明細 &amp; 領収書",
-        payload: {
-          headers: [
-            { name: "from", value: "Shop <shop@example.com>" },
-            { name: "SUBJECT", value: "【領収書】No.0001" },
-          ],
-        },
-      })
-    ).toEqual({
-      id: "abc123",
-      threadId: "thread1",
+  it("実応答の形から送信元・件名・日時・デコード済みスニペットを取り出す", () => {
+    expect(toMailMetadata(realShapedMessage())).toEqual({
+      id: "19a2b3c4d5e6f708",
       from: "Shop <shop@example.com>",
       subject: "【領収書】No.0001",
       receivedAt: new Date(1733400000000).toISOString(),
-      snippet: "ご利用明細 & 領収書",
+      snippet: "ご利用明細 & 領収書 <No.0001> It's",
     });
   });
 
-  it("欠けている項目は空文字・null で返す", () => {
-    expect(toMailMetadata({ id: "abc123" })).toEqual({
-      id: "abc123",
-      threadId: null,
-      from: "",
-      subject: "",
-      receivedAt: null,
-      snippet: "",
-    });
+  it.each([
+    [
+      "ヘッダー名が小文字・大文字",
+      [
+        { name: "from", value: "a@example.com" },
+        { name: "SUBJECT", value: "件名" },
+      ],
+      "a@example.com",
+      "件名",
+    ],
+    [
+      "Subject ヘッダーなし（RFC 上省略可能）",
+      [{ name: "From", value: "a@example.com" }],
+      "a@example.com",
+      "",
+    ],
+    ["ヘッダーなし", [], "", ""],
+  ])("%s", (_label, headers, from, subject) => {
+    const mail = toMailMetadata(
+      realShapedMessage({ payload: { mimeType: "text/plain", headers } })
+    );
+    expect([mail.from, mail.subject]).toEqual([from, subject]);
   });
 
-  it("id がない応答はエラーにする", () => {
-    expect(() => toMailMetadata({})).toThrow("message id");
+  it("本文が空のメールの空スニペットはそのまま返す", () => {
+    expect(toMailMetadata(realShapedMessage({ snippet: "" })).snippet).toBe("");
+  });
+
+  it.each([
+    ["id", { id: undefined }],
+    ["internalDate", { internalDate: undefined }],
+    ["snippet", { snippet: undefined }],
+    ["internalDate, snippet", { internalDate: null, snippet: null }],
+  ])("%s の欠落は項目名つきのエラーにする", (missing, overrides) => {
+    expect(() => toMailMetadata(realShapedMessage(overrides))).toThrow(
+      `必須項目がありません: ${missing}`
+    );
   });
 });
 
@@ -70,7 +99,15 @@ describe("fetchMailMetadata", () => {
       if (id === "gone") {
         throw Object.assign(new Error("Requested entity was not found."), { status: 404 });
       }
-      return { data: { id, payload: { headers: [{ name: "Subject", value: `subject-${id}` }] } } };
+      return {
+        data: realShapedMessage({
+          id,
+          payload: {
+            mimeType: "text/plain",
+            headers: [{ name: "Subject", value: `subject-${id}` }],
+          },
+        }),
+      };
     });
 
     const result = await fetchMailMetadata(fakeGmail(get), ["a1", "gone", "b2"]);
@@ -93,10 +130,10 @@ describe("fetchMailMetadata", () => {
     const signals: (AbortSignal | undefined)[] = [];
     const get = mock(async ({ id }: { id: string }, { signal }: { signal?: AbortSignal }) => {
       signals.push(signal);
-      // 最初の並列分（5 件）を開始した時点で中断する
+      // 5 件目を開始した時点で中断する
       if (signals.length === 5) controller.abort(new Error("client disconnected"));
       await Promise.resolve();
-      return { data: { id } };
+      return { data: realShapedMessage({ id }) };
     });
     const ids = Array.from({ length: 100 }, (_, i) => `id${i}`);
 

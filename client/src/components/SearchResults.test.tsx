@@ -8,7 +8,6 @@ import SearchResults from "./SearchResults";
 const MAILS: Record<string, MailMetadata> = {
   m1: {
     id: "m1",
-    threadId: "t1",
     from: "Shop <billing@shop.example>",
     subject: "【領収書】ご注文 No.1001",
     receivedAt: "2026-11-01T01:00:00.000Z",
@@ -16,7 +15,6 @@ const MAILS: Record<string, MailMetadata> = {
   },
   m2: {
     id: "m2",
-    threadId: "t2",
     from: "News <news@media.example>",
     subject: "週刊ニュース",
     receivedAt: "2026-11-02T01:00:00.000Z",
@@ -24,7 +22,6 @@ const MAILS: Record<string, MailMetadata> = {
   },
   m3: {
     id: "m3",
-    threadId: "t3",
     from: "Hotel <reserve@hotel.example>",
     subject: "予約確認 No.2002",
     receivedAt: "2026-11-03T01:00:00.000Z",

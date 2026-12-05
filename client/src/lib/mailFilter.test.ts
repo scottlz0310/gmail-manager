@@ -4,10 +4,9 @@ import { compileFilter, DEFAULT_REGEX_FILTER, type MailField, matchesFilter } fr
 
 const mail = (overrides: Partial<MailMetadata> = {}): MailMetadata => ({
   id: "m1",
-  threadId: null,
   from: "Billing <billing@example.com>",
   subject: "【請求書】No.2024-001 のご案内",
-  receivedAt: null,
+  receivedAt: "2026-11-01T00:00:00.000Z",
   snippet: "Invoice for December. Total ¥1,000 📧",
   ...overrides,
 });

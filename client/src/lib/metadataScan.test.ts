@@ -7,10 +7,9 @@ const ids = (n: number) => Array.from({ length: n }, (_, i) => `id${i}`);
 const echoBatch: FetchMetadataBatch = async (batch) => ({
   mails: batch.map((id) => ({
     id,
-    threadId: null,
     from: "",
     subject: "",
-    receivedAt: null,
+    receivedAt: "2026-11-01T00:00:00.000Z",
     snippet: "",
   })),
   notFound: [],

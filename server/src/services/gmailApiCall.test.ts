@@ -58,6 +58,15 @@ describe("withRetry", () => {
       "status 403 の rate limit",
       Object.assign(new Error("User Rate Limit Exceeded"), { status: 403 }),
     ],
+    [
+      "status 403 の分単位クォータ超過（実機で観測した文言）",
+      Object.assign(
+        new Error(
+          "Quota exceeded for quota metric 'Queries' and limit 'Previous quota: Units per minute per user' of service 'gmail.googleapis.com' for consumer 'project_number:000000000000'."
+        ),
+        { status: 403 }
+      ),
+    ],
   ])("%s でリトライして成功する", async (_label, error) => {
     let calls = 0;
     const result = await withRetry(

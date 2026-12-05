@@ -14,10 +14,9 @@ export interface MailSearchResponse {
 
 export interface MailMetadata {
   id: string;
-  threadId: string | null;
   from: string;
   subject: string;
-  receivedAt: string | null;
+  receivedAt: string;
   snippet: string;
 }
 

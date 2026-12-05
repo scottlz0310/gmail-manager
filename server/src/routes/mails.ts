@@ -33,7 +33,17 @@ app.post("/metadata", async (c) => {
 
   const gmail = new GmailService(session.accessToken);
   // ブラウザが「中断」で切断したら、処理中のバッチでも新しい Gmail 呼び出しを始めない
-  return c.json<MailMetadataResponse>(await gmail.getMetadata(parsed.ids, c.req.raw.signal));
+  const { signal } = c.req.raw;
+  try {
+    return c.json<MailMetadataResponse>(await gmail.getMetadata(parsed.ids, signal));
+  } catch (err) {
+    // 切断による中断は利用者の操作であり障害ではない。応答の受け手もいないため 1 行だけ記録する
+    if (!signal.aborted) throw err;
+    console.info(
+      JSON.stringify({ action: "metadata", status: "aborted", count: parsed.ids.length })
+    );
+    return new Response(null, { status: 499 });
+  }
 });
 
 export default app;

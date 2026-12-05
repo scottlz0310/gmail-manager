@@ -3,8 +3,9 @@ import type { MailMetadata, MailMetadataResponse } from "../../../shared/mailApi
 import { httpStatusOf, mapWithConcurrency, withRetry } from "./gmailApiCall";
 
 const METADATA_HEADERS = ["From", "Subject"];
-// messages.get は 5 quota units/件。ユーザー単位の上限（250 units/秒）を超えにくい並列数に抑える
-const METADATA_CONCURRENCY = 5;
+// 1 件約 340ms で、速度は並列数に比例する（2026-12 の実測: 並列 40 で約 84 件/秒、並列 60・3,000 件でも制限エラー 0 件）。
+// 公式のユーザー単位上限（6,000 units/分、messages.get は 20 units）より速いが、制限された場合は withRetry が再試行する
+const METADATA_CONCURRENCY = 40;
 
 const NAMED_ENTITIES: Record<string, string> = {
   amp: "&",
@@ -29,19 +30,31 @@ export function decodeHtmlEntities(text: string): string {
   });
 }
 
+// id・internalDate・snippet は実 Gmail の 1000 件で欠落 0 件。欠落は API 契約の変化として失敗させ、黙って補わない
 export function toMailMetadata(message: gmail_v1.Schema$Message): MailMetadata {
-  if (!message.id) throw new Error("Gmail API の応答に message id がありません");
+  const { id, internalDate, snippet } = message;
+  if (!id || internalDate == null || snippet == null) {
+    const missing = [
+      !id && "id",
+      internalDate == null && "internalDate",
+      snippet == null && "snippet",
+    ];
+    throw new Error(
+      `Gmail API の応答に必須項目がありません: ${missing.filter(Boolean).join(", ")} (id=${id ?? "不明"})`
+    );
+  }
+
+  // From / Subject は RFC 5322 上省略できるため、ヘッダーが無いことは失敗ではなく空として扱う
   const headers = message.payload?.headers ?? [];
   const header = (name: string) =>
     headers.find((h) => h.name?.toLowerCase() === name.toLowerCase())?.value ?? "";
 
   return {
-    id: message.id,
-    threadId: message.threadId ?? null,
+    id,
     from: header("From"),
     subject: header("Subject"),
-    receivedAt: message.internalDate ? new Date(Number(message.internalDate)).toISOString() : null,
-    snippet: decodeHtmlEntities(message.snippet ?? ""),
+    receivedAt: new Date(Number(internalDate)).toISOString(),
+    snippet: decodeHtmlEntities(snippet),
   };
 }
 

@@ -312,7 +312,7 @@ email
 
 ```
 GAS実績:         700〜800件 / 5分（約150件/分）
-Gmail API理論値: 最大50件/秒（quota: 250 units/秒、batchDelete = 5 units/件）
+Gmail API 公式クォータ（2026-12 確認）: ユーザー単位 6,000 units/分、batchDelete = 50 units/呼び出し、messages.get = 20 units/件
 → 同等処理を 15〜30秒 で完了見込み（約20倍高速）
 → 同期APIで十分。非同期ジョブ（BullMQ等）は現時点では不採用。
 ```
