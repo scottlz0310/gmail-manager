@@ -142,7 +142,7 @@ describe("fetchMailMetadata", () => {
       "client disconnected"
     );
     expect(get).toHaveBeenCalledTimes(5);
-    expect(signals.every((s) => s === controller.signal)).toBe(true);
+    expect(signals.every((s) => s?.aborted)).toBe(true);
   });
 
   it("再試行を含む各 Gmail 呼び出しの前に速度調整を待つ", async () => {
@@ -164,6 +164,27 @@ describe("fetchMailMetadata", () => {
     await fetchMailMetadata(fakeGmail(get), ["a1"], undefined, pace);
 
     expect(events).toEqual(["pace", "get:a1", "pace", "get:a1"]);
+  });
+
+  it("1 件が失敗したら、速度調整で待っていた別の ID の Gmail 呼び出しを始めない", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => {
+      release = r;
+    });
+    let paces = 0;
+    const pace = () => (++paces === 1 ? Promise.resolve() : held);
+    const get = mock(async ({ id }: { id: string }) => {
+      if (id === "a1") throw Object.assign(new Error("Invalid Credentials"), { status: 401 });
+      return { data: realShapedMessage({ id }) };
+    });
+
+    await expect(fetchMailMetadata(fakeGmail(get), ["a1", "b2"], undefined, pace)).rejects.toThrow(
+      "Invalid Credentials"
+    );
+    release();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(get.mock.calls.map(([params]) => params.id)).toEqual(["a1"]);
   });
 
   it("404 以外のエラーは伝える", async () => {

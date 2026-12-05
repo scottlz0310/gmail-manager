@@ -68,26 +68,26 @@ export function toMailMetadata(message: gmail_v1.Schema$Message): MailMetadata {
   };
 }
 
-// signal は呼び出し元の切断で中断され、以降は新しい Gmail 呼び出し・リトライを始めない
+// 呼び出し元の切断、または 1 件の失敗で、以降は新しい Gmail 呼び出し・リトライを始めない
 export async function fetchMailMetadata(
   gmail: gmail_v1.Gmail,
   ids: string[],
   signal?: AbortSignal,
   pace: Pacer = metadataPacer
 ): Promise<MailMetadataResponse> {
-  const fetchOne = async (id: string) => {
+  const fetchOne = async (id: string, itemSignal: AbortSignal) => {
     try {
       const res = await withRetry(
         async () => {
           await pace();
-          // 速度調整で待っている間に切断されていたら、Gmail を呼ばない
-          signal?.throwIfAborted();
+          // 速度調整で待っている間に切断・失敗していたら、Gmail を呼ばない
+          itemSignal.throwIfAborted();
           return gmail.users.messages.get(
             { userId: "me", id, format: "metadata", metadataHeaders: METADATA_HEADERS },
-            { signal }
+            { signal: itemSignal }
           );
         },
-        { signal }
+        { signal: itemSignal }
       );
       return { id, mail: toMailMetadata(res.data) };
     } catch (err) {
