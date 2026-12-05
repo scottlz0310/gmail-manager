@@ -2,13 +2,14 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-05
+
 ### Added
 
 - Codecov のカバレッジ対象に client（`client/src`）と `.github/scripts` を追加し、server・client・scripts の 3 フラグで送るようにした。各アップロードは自動検出を止め（`disable_search`）、対応する lcov だけを送る。`codecov.yml` で project・patch とも 80% を基準とし、3 件そろうまで判定しない（`after_n_builds: 3`）。client はテストが読み込まないファイルやエントリポイントも分母に含め、lcov のパスをリポジトリルート基準で出力する。
 - Codecov の無料プランは project のステータスを出さないため、3 つの lcov の合計を `codecov.yml` の project 基準で検査する `coverage:gate` を CI に追加した。partial は Codecov と同じく未カバーとして数える。
 - 未テストだった範囲のテストを追加した。Gmail API の実呼び出し（一覧のページ送り・`batchDelete`・メタデータ取得）、削除進捗の SSE 配信、OAuth コールバック（state 検証・トークン交換・セッション保存）、client の App・Dashboard・DeleteProgress・API 呼び出し・`useMetadataScan`、リマインダーの GitHub API 呼び出しと起動処理。
 - DB の場所を環境変数 `GMAIL_MANAGER_DB_PATH` で変更できるようにした（既定は従来どおり `data/gmail-manager.db`）。
-
 - 正規表現によるメールの二次絞り込みを追加（#243）。送信元・件名・本文スニペットを照合対象に選べ、大文字・小文字の区別を切り替えられる。不正なパターンは入力欄にエラーを表示し、検索と削除に進めない。
 - 検索結果のメール一覧（送信元・件名・日時・スニペット）と、Gmail の該当メールを別タブで開くリンクを追加（#243）。メタデータは `POST /api/mails/metadata` で 100 件ずつ（サーバー側は並列 40 で）取得し、進捗表示・中断・段階的な一覧描画に対応。中断でリクエストが切断されると、サーバーは処理中のバッチでも新しい Gmail 呼び出しとリトライを始めず、エラーではなく 499 として 1 行だけ記録する。Gmail の応答に `id`・`internalDate`・`snippet` が欠けている場合は、空の値で補わずにエラーにする。正規表現の照合はブラウザ側で行い、パターンを変えても再取得しない。
 - `bunfig.toml` に `minimumReleaseAge = 259200`（3 日）を追加し、公開から 3 日未満の版を bun が新規に解決しないようにした。lock file maintenance は Renovate の minimumReleaseAge を回避するための防御で、frozen install には影響しない。
