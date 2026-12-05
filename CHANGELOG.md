@@ -35,6 +35,7 @@
 
 ### Fixed
 
+- 検索フォームの「〇日以上前のメール」を空欄にすると値が 0 になり、入力検証（1 以上）でフォーム全体を送信できなかった問題を修正した。空欄は日数の指定なしとして検索する。
 - server のテストが利用者のローカル DB（`data/gmail-manager.db`）にセッションを書き込み・削除していた問題を修正した。DB はエントリポイント（`server/src/index.ts`）で開いて各所へ渡す構成にし、テストは自前のメモリ上の DB を使う。`GMAIL_MANAGER_DB_PATH` や `NODE_ENV` が設定されていても、server/ とルートのどちらから実行しても実 DB に触れない。
 - GitHub Actions の CI にジョブ単位の最小権限を明示し、Code scanning の権限未指定の指摘に対応。
 - Codecov のアップロード認証を GitHub Actions の OIDC に移行し、アップロードを行うジョブにのみ `id-token: write` を付与。

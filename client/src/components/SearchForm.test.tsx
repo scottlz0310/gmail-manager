@@ -72,6 +72,42 @@ describe("SearchForm", () => {
     ]);
   });
 
+  it("日数を空欄にすると日数を指定せずに検索する", async () => {
+    const { onSearch, user } = renderForm();
+    const days = screen.getByLabelText("〇日以上前のメール");
+
+    await user.clear(days);
+    await user.click(screen.getByRole("button", { name: "メールを検索" }));
+
+    expect(days).toHaveValue(null);
+    expect(onSearch).toHaveBeenCalledWith(
+      expect.objectContaining({ query: expect.objectContaining({ olderThanDays: undefined }) })
+    );
+  });
+
+  it("日数が未指定の初期値では空欄を表示する", () => {
+    render(
+      <SearchForm
+        initial={{ query: {}, filter: DEFAULT_REGEX_FILTER }}
+        onSearch={vi.fn()}
+        loading={false}
+      />
+    );
+    expect(screen.getByLabelText("〇日以上前のメール")).toHaveValue(null);
+  });
+
+  it.each(["0", "-5", "1.5"])("日数 %s は入力検証で止め、検索しない", async (value) => {
+    const { onSearch, user } = renderForm();
+    const days = screen.getByLabelText("〇日以上前のメール");
+
+    await user.clear(days);
+    await user.type(days, value);
+    await user.click(screen.getByRole("button", { name: "メールを検索" }));
+
+    expect(days).toBeInvalid();
+    expect(onSearch).not.toHaveBeenCalled();
+  });
+
   it("検索中はボタンを無効にして表示を変える", () => {
     render(
       <SearchForm
