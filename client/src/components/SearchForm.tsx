@@ -16,7 +16,8 @@ interface Props {
 
 export default function SearchForm({ initial, onSearch, loading }: Props) {
   const [category, setCategory] = useState<MailQuery["category"]>(initial.query.category);
-  const [olderThanDays, setOlderThanDays] = useState<number>(initial.query.olderThanDays ?? 0);
+  // 空欄（指定なし）を表せるよう、入力欄の文字列のまま持つ。値の検証は min・step の入力検証に任せる
+  const [olderThanDays, setOlderThanDays] = useState(initial.query.olderThanDays?.toString() ?? "");
   const [isUnread, setIsUnread] = useState<boolean | undefined>(initial.query.isUnread);
   const [label, setLabel] = useState(initial.query.label ?? "");
   const [filter, setFilter] = useState(initial.filter);
@@ -28,7 +29,7 @@ export default function SearchForm({ initial, onSearch, loading }: Props) {
     onSearch({
       query: {
         category: category || undefined,
-        olderThanDays: olderThanDays || undefined,
+        olderThanDays: olderThanDays === "" ? undefined : Number(olderThanDays),
         isUnread,
         label: label.trim() || undefined,
       },
@@ -71,9 +72,10 @@ export default function SearchForm({ initial, onSearch, loading }: Props) {
           id="olderThanDays"
           type="number"
           min={1}
+          step={1}
           value={olderThanDays}
-          onChange={(e) => setOlderThanDays(Number(e.target.value))}
-          placeholder="例: 90"
+          onChange={(e) => setOlderThanDays(e.target.value)}
+          placeholder="例: 90（空欄で指定なし）"
           className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
         />
       </div>
