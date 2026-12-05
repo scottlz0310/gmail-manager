@@ -152,7 +152,9 @@ function ScanStatusLine({
         <>
           <div className="flex items-center gap-3">
             <span aria-live="polite">
-              メール情報を取得中… {scan.scanned} / {total} 件
+              {scan.waitSeconds > 0
+                ? `Gmail の利用上限に達したため待機中（残り ${scan.waitSeconds} 秒）… ${scan.scanned} / ${total} 件`
+                : `メール情報を取得中… ${scan.scanned} / ${total} 件`}
             </span>
             {button("中断", scan.cancel)}
           </div>
@@ -170,8 +172,9 @@ function ScanStatusLine({
       {scan.status === "error" && (
         <div className="flex items-center gap-3">
           <span role="alert" className="text-red-600 dark:text-red-400">
-            メール情報の取得に失敗しました: {scan.error}
+            メール情報の取得に失敗しました（{scan.scanned} / {total} 件を取得済み）: {scan.error}
           </span>
+          {button("続きから再開", scan.resume)}
           {button("最初から取得し直す", scan.start)}
         </div>
       )}

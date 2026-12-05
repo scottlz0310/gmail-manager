@@ -1,5 +1,5 @@
 import { describe, expect, it, mock } from "bun:test";
-import { mapWithConcurrency, withRetry } from "./gmailApiCall";
+import { createPacer, mapWithConcurrency, withRetry } from "./gmailApiCall";
 
 // テスト用: バックオフ待機を即時解決するスタブ
 const noopSleep = () => Promise.resolve();
@@ -103,6 +103,41 @@ describe("withRetry", () => {
     const fn = mock(() => Promise.reject(new Error("quotaExceeded")));
     await expect(withRetry(fn, { sleep: noopSleep })).rejects.toThrow("quotaExceeded");
     expect(fn).toHaveBeenCalledTimes(6); // 初回 + 5リトライ
+  });
+});
+
+// ─── createPacer ──────────────────────────────────────────────────────────────
+
+describe("createPacer", () => {
+  const fakeClock = () => {
+    let time = 0;
+    const waits: number[] = [];
+    return {
+      waits,
+      advance: (ms: number) => {
+        time += ms;
+      },
+      now: () => time,
+      sleep: async (ms: number) => {
+        waits.push(ms);
+      },
+    };
+  };
+
+  it("同時の呼び出しは 1 秒あたりの回数に合わせた間隔で順に待たせる", async () => {
+    const clock = fakeClock();
+    const pace = createPacer(10, clock);
+    await Promise.all([pace(), pace(), pace()]);
+    expect(clock.waits).toEqual([100, 200]);
+  });
+
+  it("間隔より後の呼び出しは待たない", async () => {
+    const clock = fakeClock();
+    const pace = createPacer(10, clock);
+    await pace();
+    clock.advance(150);
+    await pace();
+    expect(clock.waits).toEqual([]);
   });
 });
 

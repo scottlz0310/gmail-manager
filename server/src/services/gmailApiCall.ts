@@ -10,7 +10,7 @@ export function httpStatusOf(err: unknown): number | undefined {
 
 // Gmail のレート制限は 429 のほか 403 でも返る。403 の文言は公式の User Rate Limit Exceeded 等と、
 // 実機（2026-12）で観測した「Quota exceeded for quota metric ... Units per minute per user」の両方を拾う
-function isRateLimited(err: unknown): boolean {
+export function isRateLimited(err: unknown): boolean {
   const status = httpStatusOf(err);
   if (status === 429) return true;
   if (!(err instanceof Error)) return false;
@@ -40,6 +40,23 @@ export async function withRetry<T>(
     }
   }
   throw new Error("unreachable");
+}
+
+export type Pacer = () => Promise<void>;
+
+// 呼び出しの開始を一定間隔に並べる。並列数だけで抑えると応答時間しだいで速度が変わり、分単位のクォータを超える
+export function createPacer(
+  perSecond: number,
+  { now = () => performance.now(), sleep = defaultSleep } = {}
+): Pacer {
+  const interval = 1000 / perSecond;
+  let nextAt = Number.NEGATIVE_INFINITY;
+  return async () => {
+    const current = now();
+    const at = Math.max(current, nextAt);
+    nextAt = at + interval;
+    if (at > current) await sleep(at - current);
+  };
 }
 
 export async function mapWithConcurrency<T, R>(

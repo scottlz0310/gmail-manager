@@ -1,9 +1,21 @@
 import type {
+  ApiErrorResponse,
   DeleteJobRequest,
   MailMetadataResponse,
   MailQuery,
   MailSearchResponse,
 } from "../../../shared/mailApi";
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly retryAfterSeconds?: number
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
 
 async function postJson<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
   const res = await fetch(path, {
@@ -14,7 +26,10 @@ async function postJson<T>(path: string, body: unknown, signal?: AbortSignal): P
     signal,
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+  if (!res.ok) {
+    const { error, retryAfterSeconds } = data as Partial<ApiErrorResponse>;
+    throw new ApiError(error ?? `HTTP ${res.status}`, res.status, retryAfterSeconds);
+  }
   return data as T;
 }
 

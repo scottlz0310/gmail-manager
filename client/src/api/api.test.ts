@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fetchMe, logout } from "./authApi";
-import { fetchMetadata, searchMails, startDeleteJob } from "./mailApi";
+import { ApiError, fetchMetadata, searchMails, startDeleteJob } from "./mailApi";
 
 function stubFetch(response: Response) {
   const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => response);
@@ -51,6 +51,13 @@ describe("mailApi", () => {
   ])("失敗時は%sで例外にする", async (_label, response, message) => {
     stubFetch(response);
     await expect(searchMails({})).rejects.toThrow(message);
+  });
+
+  it("クォータ超過の応答は HTTP ステータスと待機秒数を持つ ApiError にする", async () => {
+    stubFetch(json({ error: "Quota exceeded", retryAfterSeconds: 60 }, 429));
+    const err = await fetchMetadata(["a"], signal).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ message: "Quota exceeded", status: 429, retryAfterSeconds: 60 });
   });
 });
 
