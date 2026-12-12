@@ -13,7 +13,7 @@
     "@hono/bun": "^1.0.1",
     "drizzle-orm": "^0.45.4",
     "googleapis": "^191.0.0",
-    "hono": "^4.13.24"
+    "hono": "^5.0.0"
   },
   "devDependencies": {
     "bun-types": "latest",
