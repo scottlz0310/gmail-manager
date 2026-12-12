@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Hono v5 への移行準備として、`serveStatic` の読み込み元を `hono/bun` から独立パッケージ `@hono/bun` に変更した。
+
 ## [0.3.1] - 2026-12-06
 
 ### Fixed

@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
+import { serveStatic } from "@hono/bun";
 import { Hono } from "hono";
-import { serveStatic } from "hono/bun";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 import { DEFAULT_DB_PATH, openDatabase } from "./db";
