@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Bun の版を、CI の `latest`（未固定）から `mise.toml` の固定（1.4.5）に変え、CI は `jdx/mise-action` で入れるようにした。開発の準備に `mise install` が必要になる。
 - Hono v5 への移行準備として、`serveStatic` の読み込み元を `hono/bun` から独立パッケージ `@hono/bun` に変更した。
 
 ## [0.3.1] - 2026-12-06
