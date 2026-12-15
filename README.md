@@ -11,6 +11,9 @@ git clone <このリポジトリの URL>
 cd gmail-manager
 cp .env.local.example server/.env.local
 # server/.env.local を編集（Google OAuth 認証情報を設定）
+# Bun を入れる（版は mise.toml）。mise install は PATH に入れないため、
+# mise activate で有効化するか、コマンドに mise exec -- を付ける
+mise install
 bun install
 bun run start
 # → ビルド完了後、ブラウザが自動で http://localhost:3001 を開きます
