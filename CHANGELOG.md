@@ -6,6 +6,7 @@
 
 - `.gitignore` に `.env.*`（`.env.example` は除く）を追加し、`.env.production` などの環境変数ファイルを誤ってコミットしないようにした。
 - Bun の版を、CI の `latest`（未固定）から `mise.toml` の固定（1.4.5）に変え、CI は `jdx/mise-action` で入れるようにした。開発の準備に `mise install` が必要になる。
+- CI の依存関係のインストールを `bun install --frozen-lockfile` にし、`bun.lock` と食い違う状態で通らないようにした。Renovate の `package-managers/bun` プリセットを継承し、Bun の依存関係と Bun 本体の更新をまとめるようにした。
 - Hono v5 への移行準備として、`serveStatic` の読み込み元を `hono/bun` から独立パッケージ `@hono/bun` に変更した。
 
 ## [0.3.1] - 2026-12-06
