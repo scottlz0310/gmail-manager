@@ -10,10 +10,10 @@
     "test:coverage": "bun test --coverage --coverage-reporter=lcov"
   },
   "dependencies": {
-    "@hono/bun": "^1.0.2",
+    "@hono/bun": "^1.0.3",
     "drizzle-orm": "^0.45.4",
     "googleapis": "^191.0.0",
-    "hono": "^5.0.4"
+    "hono": "^5.0.5"
   },
   "devDependencies": {
     "bun-types": "latest",
